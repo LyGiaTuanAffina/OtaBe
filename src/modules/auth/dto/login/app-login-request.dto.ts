@@ -1,0 +1,44 @@
+import { IsString } from 'class-validator';
+import { Platform } from '../../../../common/enum/platform.enum';
+
+export class AppLoginRequest {
+  @IsString()
+  private readonly deviceId: string;
+
+  @IsString()
+  private readonly nativeVersionId: string;
+
+  @IsString()
+  private readonly password: string;
+
+  @IsString()
+  private readonly platform: Platform;
+
+  constructor(
+    deviceId: string,
+    nativeVersionId: string,
+    password: string,
+    platform: Platform,
+  ) {
+    this.deviceId = deviceId;
+    this.nativeVersionId = nativeVersionId;
+    this.password = password;
+    this.platform = platform;
+  }
+
+  public getNativeVersionId() {
+    return this.nativeVersionId;
+  }
+
+  public getPassword() {
+    return this.password;
+  }
+
+  public getDeviceId() {
+    return this.deviceId;
+  }
+
+  public getPlatform() {
+    return this.platform;
+  }
+}

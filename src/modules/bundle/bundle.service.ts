@@ -1,0 +1,817 @@
+import { Injectable, Logger, StreamableFile } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { AppException } from '../../common/exceptions/app-exception';
+import { CacheService } from '../../common/modules/cache/cache.service';
+import { EncryptionService } from '../../common/modules/encryption/encryption.service';
+import { StorageService } from '../../common/modules/storage/storage.service';
+import { SingleRunner } from '../../common/modules/utils/single-runner.service';
+import { RestResponse } from '../../common/rest-response';
+import { App } from '../../entities/App';
+import { Bundle } from '../../entities/Bundle';
+import { BundleFailHistory } from '../../entities/BundleFailHistory';
+import { BundleLink } from '../../entities/BundleLink';
+import { NativeVersion } from '../../entities/NativeVersion';
+import { TargetBundle } from '../../entities/TargetBundle';
+import { User } from '../../entities/User';
+import { AuthRequest } from '../auth/guards/interface/auth-request.interface';
+import { CreateUserQueueService } from '../auth/services/create-user-queue.service';
+import { PublicEventService } from '../event/services/public-event.service';
+import { BundleStatusManager } from './bundle-status-manager';
+import { CreateAppRequest } from './dto/app/create-app-request.dto';
+import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
+import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
+import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
+import { DetailNativeVersion } from './dto/bundle/detail-bundle.dto';
+import { GetBundleIdResponse } from './dto/bundle/get-bundle-id-response.dto';
+import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
+import { BundleEvent, BundleEventType } from './dto/event/bundle-event.dto';
+import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
+import { CreateNativeVersionResponse } from './dto/native-version/create-native-version-response.dto';
+import { BundleLocalSourceService } from './services/bundle-local-source.service';
+import { BundleSourceHostingService } from './services/bundle-source-hosting.service';
+
+@Injectable()
+export class BundleService {
+  constructor(
+    private readonly bundleStatusManager: BundleStatusManager,
+    private readonly bundleSourceHostingService: BundleSourceHostingService,
+    private readonly bundleLocalSourceService: BundleLocalSourceService,
+    private readonly dataSource: DataSource,
+    private readonly storageService: StorageService,
+    private readonly encryptionService: EncryptionService,
+    private readonly createUserQueueService: CreateUserQueueService,
+    private readonly cacheService: CacheService,
+    private readonly singleRunner: SingleRunner,
+    private readonly publicEventService: PublicEventService,
+  ) {}
+
+  private readonly logger = new Logger(BundleService.name);
+  private readonly GET_BUNDLE_ID_KEY = 'GET_BUNDLE_ID:nativeVersionId-';
+  private readonly GET_BUNDLE_ID_PENDING_KEY =
+    'GET_BUNDLE_ID_PENDING:nativeVersionId-';
+  private readonly GET_BUNDLE_KEY = (
+    nativeVerionId: string,
+    bundleId: string,
+  ) => {
+    return `GET_BUNDLE:nativeVersionId-${nativeVerionId}:bundleId-${bundleId}`;
+  };
+  private readonly GET_BUNDLE_PENDING_KEY = (
+    nativeVerionId: string,
+    bundleId: string,
+  ) => {
+    return `GET_BUNDLE_PENDING:nativeVersionId-${nativeVerionId}:bundleId-${bundleId}`;
+  };
+
+  private readonly response = {
+    cloneAndInstallPackage: {
+      available: {
+        code: 1,
+        message: 'Source start being pull',
+      },
+      other: {
+        code: 2,
+        message: 'System is busy',
+      },
+    },
+    getSourceStatus: {
+      available: {
+        code: 1,
+        message: 'System is available',
+      },
+      clearing: {
+        code: 2,
+        message: 'Source is being cleared',
+      },
+      clear_success: {
+        code: 3,
+        message: 'Source is cleard',
+      },
+    },
+    buildBundle: {
+      installSuccess: {
+        code: 1,
+        message: 'Install success',
+      },
+      other: {
+        code: 2,
+        message: 'System is busy',
+      },
+    },
+  };
+
+  private log(data: string) {
+    this.publicEventService.sendAll(
+      BundleEventType.BUNDLE_STATUS,
+      new BundleEvent(this.bundleStatusManager.getStatus(), data),
+    );
+  }
+
+  private async insertBundleFailHistory<T>(reason: string) {
+    const bundleFailHistory = new BundleFailHistory();
+
+    bundleFailHistory.reason = reason;
+    bundleFailHistory.createdAt = new Date();
+    bundleFailHistory.bundleStatus = this.bundleStatusManager.getStatus();
+    bundleFailHistory.branch =
+      this.bundleStatusManager.currentSourceInfo.branch;
+    bundleFailHistory.nativeVersionId =
+      this.bundleStatusManager.currentSourceInfo.nativeVersionId;
+    bundleFailHistory.commit =
+      this.bundleStatusManager.currentSourceInfo.commit;
+    bundleFailHistory.bundleVersion =
+      this.bundleStatusManager.currentSourceInfo.bundleVersion;
+    bundleFailHistory.platform =
+      this.bundleStatusManager.currentSourceInfo.platform;
+
+    await this.dataSource.manager.save(BundleFailHistory, bundleFailHistory);
+  }
+
+  public async cloneAndInstallPackage(
+    cloneInstallPackageRequest: CloneInstallPackageRequest,
+  ): Promise<RestResponse<null>> {
+    if (
+      this.bundleStatusManager.getStatus() !==
+      BundleStatusManager.Status.AVAILABLE
+    ) {
+      throw new AppException('Cannot clone and install package', 2, 400);
+    }
+
+    this.bundleStatusManager.goNextStatus();
+    setTimeout(async () => {
+      try {
+        const nativeVersion = await this.dataSource.manager.findOneBy(
+          NativeVersion,
+          {
+            id: cloneInstallPackageRequest.getNativeVersionId(),
+          },
+        );
+
+        if (!nativeVersion) {
+          throw new AppException(
+            `Native version is not found, Native version id: ${cloneInstallPackageRequest.getNativeVersionId()}`,
+            3,
+            400,
+          );
+        }
+
+        const app = await this.dataSource.manager.findOneBy(App, {
+          id: nativeVersion.appId,
+        });
+
+        if (!app) {
+          throw new AppException(
+            `App is not found, App id: ${nativeVersion.appId}`,
+            4,
+            400,
+          );
+        }
+
+        await this.bundleLocalSourceService.clearOldSource((data) => {
+          this.log(data);
+        });
+
+        const commit = await this.bundleSourceHostingService.cloneSource(
+          app.repoLink,
+          cloneInstallPackageRequest.getBranch(),
+          (data) => {
+            this.log(data);
+          },
+        );
+
+        await this.bundleLocalSourceService.installSourceModules((data) => {
+          this.log(data);
+        });
+
+        this.bundleStatusManager.currentSourceInfo.branch =
+          cloneInstallPackageRequest.getBranch();
+        this.bundleStatusManager.currentSourceInfo.commit = commit;
+        this.bundleStatusManager.currentSourceInfo.nativeVersionId =
+          cloneInstallPackageRequest.getNativeVersionId();
+        this.bundleStatusManager.currentSourceInfo.bundleVersion =
+          cloneInstallPackageRequest.getBundleVersion();
+        this.bundleStatusManager.currentSourceInfo.platform =
+          cloneInstallPackageRequest.getPlatform();
+
+        this.bundleStatusManager.goNextStatus();
+
+        this.logger.log('Finish clone and install package');
+      } catch (e: any) {
+        this.logger.error(
+          `Fail clone and install, Message: ${e.message}, ${this.bundleStatusManager.getStatus()}`,
+        );
+        this.bundleStatusManager.markFail();
+        try {
+          this.insertBundleFailHistory(e.message);
+        } catch (e: any) {
+          this.logger.error(`Create bundle fail history ${e.message}`);
+        }
+      }
+    });
+
+    return new RestResponse(1, 'Start clone and install package', null);
+  }
+
+  public getSourceStatus(): RestResponse<String | null> {
+    switch (this.bundleStatusManager.getStatus()) {
+      case BundleStatusManager.Status.AVAILABLE: {
+        const restResponse = new RestResponse(1, 'System is available', null);
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.CLEARING: {
+        const restResponse = new RestResponse(
+          2,
+          'Source is being cleared',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.CLEAR_FAIL: {
+        const restResponse = new RestResponse(
+          3,
+          'Source is cleared fail',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.CLONING: {
+        const restResponse = new RestResponse(
+          4,
+          'Source is being cloned',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.CLONE_FAIL: {
+        const restResponse = new RestResponse(5, 'Source is cloned fail', null);
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.INSTALLING: {
+        const restResponse = new RestResponse(
+          6,
+          "Source's package is being installed",
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.INSTALL_SUCCESS: {
+        const restResponse = new RestResponse(
+          7,
+          "Source's package is installed success",
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.INSTALL_FAIL: {
+        const restResponse = new RestResponse(
+          8,
+          "Source's package is installed fail",
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLING: {
+        const restResponse = new RestResponse(
+          9,
+          'Source is being bundled',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLE_SUCCESS: {
+        const restResponse = new RestResponse(
+          10,
+          'Source is bundled success',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLE_FAIL: {
+        const restResponse = new RestResponse(
+          11,
+          'Source is bundled fail',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.VALIDATING_DATA: {
+        const restResponse = new RestResponse(
+          12,
+          'System start validate data',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.START_BUNDLE: {
+        const restResponse = new RestResponse(
+          13,
+          'System start bundling',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLE_UPLOAD_FAIL: {
+        const restResponse = new RestResponse(14, 'Bundle upload fail', null);
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLE_UPLOADING: {
+        const restResponse = new RestResponse(
+          15,
+          'System start bundling',
+          null,
+        );
+        return restResponse;
+      }
+
+      case BundleStatusManager.Status.BUNDLE_UPLOAD_SUCCESS: {
+        const response = new RestResponse(16, 'Upload bundle success', null);
+        return response;
+      }
+
+      case BundleStatusManager.Status.VALIDATE_DATA_FAIL: {
+        const response = new RestResponse(17, 'Validate data fail', null);
+        return response;
+      }
+    }
+  }
+
+  private async createBundle(urls: string[], version: string) {
+    this.logger.log(`Start insert bundle record to db`);
+
+    const bundle = new Bundle();
+    bundle.version = version;
+    bundle.branch = this.bundleStatusManager.currentSourceInfo.branch;
+    bundle.commit = this.bundleStatusManager.currentSourceInfo.commit;
+    bundle.nativeVersionId =
+      this.bundleStatusManager.currentSourceInfo.nativeVersionId;
+    bundle.createdAt = new Date();
+
+    const bundleLinks: BundleLink[] = [];
+    for (const url of urls) {
+      const bundleLink = new BundleLink();
+      bundleLink.createdAt = new Date();
+      bundleLink.link = url;
+      bundleLinks.push(bundleLink);
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      const newBundle = await manager.save(Bundle, bundle);
+      let order = 1;
+      for (const bundleLink of bundleLinks) {
+        bundleLink.bundleId = newBundle.id;
+        bundleLink.index = `${order}`;
+        order++;
+        await manager.save(BundleLink, bundleLink);
+      }
+    });
+  }
+
+  private decodeEnv(env: string): Record<string, string> {
+    return JSON.parse(Buffer.from(env, 'base64').toString('utf-8'));
+  }
+
+  public async buildBundleAndUpload(createBundleRequest: CreateBundleRequest) {
+    if (
+      this.bundleStatusManager.getStatus() !==
+      BundleStatusManager.Status.INSTALL_SUCCESS
+    ) {
+      throw new AppException('Cannot build bundle and upload bundle', 2, 400);
+    }
+
+    this.bundleStatusManager.goNextStatus();
+    setTimeout(async () => {
+      try {
+        const env = this.decodeEnv(createBundleRequest.getEnv());
+        const platform = this.bundleStatusManager.currentSourceInfo.platform;
+        const bundleVersion =
+          this.bundleStatusManager.currentSourceInfo.bundleVersion;
+
+        this.logger.log('Start build bundle');
+        await this.bundleLocalSourceService.buildBundle(
+          env,
+          platform,
+          (data) => {
+            this.log(data);
+          },
+        );
+
+        this.logger.log('Start upload file');
+        const urls = await this.storageService.uploadFile(platform);
+
+        this.logger.log('Start create bundle');
+        await this.createBundle(urls, bundleVersion);
+
+        this.logger.log('Finish build bundle and upload bundle');
+        this.bundleStatusManager.goNextStatus();
+      } catch (e: any) {
+        this.logger.error(`Fail build bundle ${e.message}`);
+        this.bundleStatusManager.markFail();
+        try {
+          this.insertBundleFailHistory(e.message);
+        } catch (e: any) {
+          this.logger.error(`Create bundle fail history ${e.message}`);
+        }
+      }
+    });
+
+    return new RestResponse(1, 'Start build bundle and upload bundle', null);
+  }
+
+  public rollbackSourceStatus(isReset: boolean) {
+    if (isReset) {
+      this.logger.log('Start reset');
+      this.bundleStatusManager.resetStatus();
+      const restResponse = new RestResponse(1, 'Reset success', null);
+      return restResponse;
+    }
+    this.logger.log('Start rollback');
+    this.bundleStatusManager.rollbackStatus();
+    const restResponse = new RestResponse(2, 'Rollback success', null);
+    return restResponse;
+  }
+
+  public async createApp(
+    createAppRequest: CreateAppRequest,
+  ): Promise<RestResponse<App | null>> {
+    const app = new App();
+    app.name = createAppRequest.getName();
+    app.repoLink = createAppRequest.getRepoLink();
+    app.description = createAppRequest.getDescription() ?? null;
+    app.createdAt = new Date();
+    const newApp = await this.dataSource.manager.save(App, app);
+    const restResponse = new RestResponse(1, 'SUCCESS', newApp);
+    this.logger.log(`Create app success, app id: ${newApp.id}`);
+    return restResponse;
+  }
+
+  public async createNativeVersion(
+    createNativeVersionRequest: CreateNativeVersionRequest,
+  ) {
+    const foundApp = await this.dataSource.manager.findOneBy(App, {
+      id: createNativeVersionRequest.getAppId(),
+    });
+
+    if (!foundApp) {
+      throw new AppException(
+        `Create native version fail, App not found, App id: ${createNativeVersionRequest.getAppId()}`,
+        1,
+        400,
+      );
+    }
+
+    const nativeVersion = new NativeVersion();
+    nativeVersion.appId = createNativeVersionRequest.getAppId();
+    nativeVersion.description =
+      createNativeVersionRequest.getDescription() ?? null;
+    nativeVersion.version = createNativeVersionRequest.getVersion();
+    nativeVersion.createAt = new Date();
+    const rawPassword = createNativeVersionRequest.getPassword();
+    nativeVersion.password =
+      await this.encryptionService.hashPassword(rawPassword);
+
+    const newNativeVersion = this.dataSource.manager.create(
+      NativeVersion,
+      nativeVersion,
+    );
+
+    await this.dataSource.manager.save(NativeVersion, newNativeVersion);
+
+    const createNativeVersionResponse = new CreateNativeVersionResponse(
+      newNativeVersion.id,
+      newNativeVersion.version,
+      newNativeVersion.appId,
+      newNativeVersion.createAt,
+      newNativeVersion.description,
+    );
+
+    const restResponse = new RestResponse(
+      1,
+      'Success',
+      createNativeVersionResponse,
+    );
+    return restResponse;
+  }
+
+  public async getSourceBranchs(appId: string) {
+    if (!appId) {
+      throw new AppException(
+        'Get source branch fail, App id is required',
+        1,
+        400,
+      );
+    }
+    const foundApp = await this.dataSource.manager.findOneBy(App, {
+      id: appId,
+    });
+    if (!foundApp) {
+      throw new AppException('App is not found', 2, 400);
+    }
+    const getBranchsResponse =
+      await this.bundleSourceHostingService.getSourceBranchs(foundApp.repoLink);
+    return new RestResponse(1, 'Success', getBranchsResponse);
+  }
+
+  public async createTargetBundle(
+    createTargetBundleRequest: CreateTargetBundleRequest,
+  ) {
+    this.logger.log(
+      `Start create target bundle, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+    );
+    const bundle = await this.dataSource.manager.findOneBy(Bundle, {
+      id: createTargetBundleRequest.getBundleId(),
+    });
+
+    if (!bundle) {
+      this.logger.error(
+        `Fail create target bundle, Message: Bundle is not found, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+      );
+      throw new AppException('Bundle is not found', 1, 400);
+    }
+
+    if (
+      bundle.nativeVersionId !== createTargetBundleRequest.getNativeVersionId()
+    ) {
+      this.logger.error(
+        `Fail create target bundle, Message: Bundle is not belong to native version, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+      );
+      throw new AppException('Bundle is not belong to native version', 2, 400);
+    }
+
+    let targetBundle = await this.dataSource.manager.findOneBy(TargetBundle, {
+      nativeVersionId: createTargetBundleRequest.getNativeVersionId(),
+    });
+
+    if (!targetBundle) {
+      targetBundle = new TargetBundle();
+      targetBundle.nativeVersionId =
+        createTargetBundleRequest.getNativeVersionId();
+      targetBundle.createdAt = new Date();
+      targetBundle.updatedAt = new Date();
+    }
+
+    targetBundle.bundleId = createTargetBundleRequest.getBundleId();
+    targetBundle = await this.dataSource.manager.save(
+      TargetBundle,
+      targetBundle,
+    );
+
+    const response = new RestResponse(
+      1,
+      'Create target bundle success',
+      targetBundle,
+    );
+
+    return response;
+  }
+
+  private async checkAndGetBundle(nativeVersionId: string, bundleId: string) {
+    const localFileName = await this.cacheService.get<string>(
+      this.GET_BUNDLE_KEY(nativeVersionId, bundleId),
+    );
+
+    const isLocalFileExist =
+      localFileName &&
+      (await this.storageService.checkLocalFileExist(localFileName));
+
+    if (localFileName && isLocalFileExist) {
+      const bundleFile = await this.storageService.getLocalFile(localFileName);
+      return bundleFile;
+    }
+    return null;
+  }
+
+  private initAndPushUpdateUserToQueue(bundleId: string, username: string) {
+    const user = new User();
+    user.updateAt = new Date();
+    user.currentBundleId = bundleId;
+    user.deviceId = username;
+    this.createUserQueueService.push(user);
+  }
+
+  public async getBundle(
+    getBundleRequest: GetBundleRequest,
+    request: AuthRequest,
+  ): Promise<StreamableFile> {
+    const tokenPayload = request.tokenPayload;
+    if (!tokenPayload) {
+      throw new AppException('Token is incorrect', 401, 401);
+    }
+
+    this.logger.log(`Get bundle, by: ${tokenPayload.getUsername()}`);
+
+    const nativeVersionId = tokenPayload.getNativeVersionId();
+    if (!nativeVersionId) {
+      throw new AppException('Token is incorrect', 401, 401);
+    }
+
+    const platform = tokenPayload.getPlatform();
+    if (!platform) {
+      throw new AppException('Token is incorrect', 401, 401);
+    }
+
+    const bundleId = getBundleRequest.getBundleId();
+    let bundleFile = await this.checkAndGetBundle(nativeVersionId, bundleId);
+
+    if (bundleFile) {
+      this.initAndPushUpdateUserToQueue(bundleId, tokenPayload.getUsername());
+      return new StreamableFile(bundleFile);
+    }
+
+    await await this.singleRunner.run(
+      this.GET_BUNDLE_PENDING_KEY(nativeVersionId, bundleId),
+      async () => {
+        const nativeVersion = await this.dataSource.manager
+          .createQueryBuilder(NativeVersion, 'nativeVersion')
+          .innerJoinAndMapMany(
+            'nativeVersion.bundles',
+            Bundle,
+            'bundle',
+            'bundle.nativeVersionId = nativeVersion.id',
+          )
+          .leftJoinAndMapOne(
+            'nativeVersion.targetBundle',
+            TargetBundle,
+            'targetBundle',
+            'targetBundle.nativeVersionId = nativeVersion.id',
+          )
+          .where('nativeVersion.id = :nativeVersionId', {
+            nativeVersionId: nativeVersionId,
+          })
+          .where('bundle.id = targetBundle.bundleId')
+          .where('bundle.id = :bundleId', {
+            bundleId: bundleId,
+          })
+          .where('bundle.platform = :platform', {
+            platform: platform,
+          })
+          .getOne();
+
+        if (!nativeVersion) {
+          throw new AppException('Bundle is not found', 1, 400);
+        }
+
+        const detailNativeVersion = nativeVersion as DetailNativeVersion;
+
+        if (!detailNativeVersion.targetBundle) {
+          throw new AppException('Bundle id is not found', 2, 400);
+        }
+
+        const bundleLinks = await this.dataSource.manager.find(BundleLink, {
+          where: {
+            bundleId: bundleId,
+          },
+          order: {
+            index: 'ASC',
+          },
+        });
+
+        if (bundleLinks.length == 0) {
+          throw new AppException('Bundle link list is empty', 2, 400);
+        }
+
+        const urls = bundleLinks.map((bundleLink) => {
+          return bundleLink.link;
+        });
+
+        const bundleFile = await this.storageService.getFile(urls);
+        const fileName = `bundle-${bundleId}`;
+        await this.storageService.uploadLocalStorage(bundleFile, fileName);
+        await this.cacheService.set(
+          this.GET_BUNDLE_KEY(nativeVersionId, bundleId),
+          fileName,
+        );
+      },
+    );
+    bundleFile = await this.checkAndGetBundle(nativeVersionId, bundleId);
+
+    if (!bundleFile) {
+      throw new AppException('Internal server error', 2, 500);
+    }
+
+    this.initAndPushUpdateUserToQueue(bundleId, tokenPayload.getUsername());
+    return new StreamableFile(bundleFile);
+  }
+
+  public async getBundleId(request: AuthRequest) {
+    const tokenPayload = request.tokenPayload;
+    if (!tokenPayload) {
+      throw new AppException('Token payload is null', 401, 401);
+    }
+
+    const nativeVersionId = tokenPayload.getNativeVersionId();
+    if (!nativeVersionId) {
+      throw new AppException('Native version id is null', 400, 400);
+    }
+
+    const platform = tokenPayload.getPlatform();
+
+    this.logger.log(`Get bundle id, by: ${tokenPayload.getUsername()}`);
+
+    let bundleId = await this.cacheService.get<string>(
+      `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+    );
+
+    if (bundleId) {
+      const getBundleIdResponse = new GetBundleIdResponse(bundleId);
+      const response = new RestResponse(1, 'Success', getBundleIdResponse);
+      return response;
+    }
+
+    await this.singleRunner.run(
+      `${this.GET_BUNDLE_ID_PENDING_KEY}${nativeVersionId}`,
+      async () => {
+        const nativeVersion = await this.dataSource.manager
+          .createQueryBuilder(NativeVersion, 'nativeVersion')
+          .innerJoinAndMapMany(
+            'nativeVersion.bundles',
+            Bundle,
+            'bundle',
+            'bundle.nativeVersionId = nativeVersion.id',
+          )
+          .leftJoinAndMapOne(
+            'nativeVersion.targetBundle',
+            TargetBundle,
+            'targetBundle',
+            'targetBundle.nativeVersionId = nativeVersion.id',
+          )
+          .where('nativeVersion.id = :nativeVersionId', {
+            appId: nativeVersionId,
+          })
+          .where('bundle.id = targetBundle.bundleId')
+          .where('bundle.platform = :platform', {
+            platform: platform,
+          })
+          .getOne();
+        if (!nativeVersion) {
+          throw new AppException('Bundle is not found', 1, 400);
+        }
+        const detailNativeVersion = nativeVersion as DetailNativeVersion;
+
+        if (!detailNativeVersion.targetBundle) {
+          throw new AppException('Bundle id is not found', 2, 400);
+        }
+
+        const bundleId = detailNativeVersion.targetBundle.bundleId;
+        this.cacheService.set(
+          `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+          bundleId,
+        );
+      },
+    );
+
+    bundleId = await this.cacheService.get<string>(
+      `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+    );
+
+    if (!bundleId) {
+      throw new AppException('Internal server error', 2, 500);
+    }
+
+    const getBundleIdResponse = new GetBundleIdResponse(bundleId);
+    const response = new RestResponse(1, 'Success', getBundleIdResponse);
+    return response;
+  }
+
+  public uploadBundleAgain() {
+    if (
+      this.bundleStatusManager.getStatus() !==
+      BundleStatusManager.Status.BUNDLE_SUCCESS
+    ) {
+      throw new AppException('Can not upload bundle', 1, 400);
+    }
+
+    this.bundleStatusManager.goNextStatus();
+    setTimeout(async () => {
+      try {
+        const platform = this.bundleStatusManager.currentSourceInfo.platform;
+        const bundleVersion =
+          this.bundleStatusManager.currentSourceInfo.bundleVersion;
+        const urls = await this.storageService.uploadFile(platform);
+        await this.createBundle(urls, bundleVersion);
+        this.bundleStatusManager.goNextStatus();
+      } catch (e: any) {
+        this.logger.error(`Fail upload bundle again ${e.message}`);
+        this.bundleStatusManager.markFail();
+        try {
+          this.insertBundleFailHistory(e.message);
+        } catch (e: any) {
+          this.logger.error(`Create bundle fail history ${e.message}`);
+        }
+      }
+    });
+    return new RestResponse(1, 'Start upload bundle', null);
+  }
+}

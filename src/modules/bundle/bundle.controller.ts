@@ -1,0 +1,106 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { BundleService } from './bundle.service';
+import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
+import { CreateAppRequest } from './dto/app/create-app-request.dto';
+import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
+import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
+import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
+import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
+import { AdminAuthGuard } from '../auth/guards/admin-auth.guard';
+import { AppAuthGuard } from '../auth/guards/app-auth.guard';
+import { type AuthRequest } from '../auth/guards/interface/auth-request.interface';
+
+@Controller()
+export class BundleController {
+  constructor(private readonly bundleService: BundleService) {}
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/build')
+  public build(@Body() createBundleRequest: CreateBundleRequest) {
+    return this.bundleService.buildBundleAndUpload(createBundleRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/status')
+  public getBundleStatus() {
+    return this.bundleService.getSourceStatus();
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/rollback')
+  public rollbackBundleStatus(@Query('isReset') isReset: boolean) {
+    return this.bundleService.rollbackSourceStatus(isReset);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/clone-install-package')
+  public cloneAndInstallPackage(
+    @Body() cloneInstallPackageRequest: CloneInstallPackageRequest,
+  ) {
+    return this.bundleService.cloneAndInstallPackage(
+      cloneInstallPackageRequest,
+    );
+  }
+
+  @UseGuards(AppAuthGuard)
+  @Get('/bundle')
+  public getBundle(
+    @Query() getBundleRequest: GetBundleRequest,
+    @Req() request: AuthRequest,
+  ) {
+    return this.bundleService.getBundle(getBundleRequest, request);
+  }
+
+  @UseGuards(AppAuthGuard)
+  @Get('/bundle/id')
+  public getBundleId(@Req() request: AuthRequest) {
+    return this.bundleService.getBundleId(request);
+  }
+
+  @UseGuards(AppAuthGuard)
+  @Get('/bundle/report-error')
+  public createNewReport() {}
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/app')
+  public createApp(@Body() createAppRequest: CreateAppRequest) {
+    return this.bundleService.createApp(createAppRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/native-version')
+  public createNativeVersion(
+    @Body() createNativeVersionRequest: CreateNativeVersionRequest,
+  ) {
+    return this.bundleService.createNativeVersion(createNativeVersionRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('bundle/target-bundle')
+  public createTargetBundle(
+    @Body() createNativeVersionRequest: CreateTargetBundleRequest,
+  ) {
+    return this.bundleService.createTargetBundle(createNativeVersionRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/branch')
+  public getSourceBranchs(@Query('appId') appId: string) {
+    return this.bundleService.getSourceBranchs(appId);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/upload')
+  public uploadBundle() {
+    return this.bundleService.uploadBundleAgain();
+  }
+}
