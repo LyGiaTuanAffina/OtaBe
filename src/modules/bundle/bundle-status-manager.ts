@@ -11,11 +11,13 @@ enum Status {
   INSTALL_SUCCESS = 'INSTALL_SUCCESS',
 
   START_BUNDLE = 'START_BUNDLE',
+  DECODING_ENV = 'DECODING_ENV',
   BUNDLING = 'BUNDLING',
   BUNDLE_SUCCESS = 'BUNDLE_SUCCESS',
   BUNDLE_UPLOADING = 'BUNDLE_UPLOADING',
   BUNDLE_UPLOAD_SUCCESS = 'BUNDLE_UPLOAD_SUCCESS',
 
+  DECODE_ENV_FAIL = 'DECODE_ENV_FAIL',
   CLEAR_FAIL = 'CLEAR_FAIL',
   CLONE_FAIL = 'CLONE_FAIL',
   INSTALL_FAIL = 'INSTALL_FAIL',
@@ -52,7 +54,8 @@ export class BundleStatusManager {
     this.statusMap.set(Status.CLONING, Status.INSTALLING);
     this.statusMap.set(Status.INSTALLING, Status.INSTALL_SUCCESS);
     this.statusMap.set(Status.INSTALL_SUCCESS, Status.START_BUNDLE);
-    this.statusMap.set(Status.START_BUNDLE, Status.BUNDLING);
+    this.statusMap.set(Status.START_BUNDLE, Status.DECODING_ENV);
+    this.statusMap.set(Status.DECODING_ENV, Status.BUNDLING);
     this.statusMap.set(Status.BUNDLING, Status.BUNDLE_SUCCESS);
     this.statusMap.set(Status.BUNDLE_SUCCESS, Status.BUNDLE_UPLOADING);
     this.statusMap.set(Status.BUNDLE_UPLOADING, Status.BUNDLE_UPLOAD_SUCCESS);
@@ -63,12 +66,14 @@ export class BundleStatusManager {
     this.failStatusMap.set(Status.INSTALLING, Status.INSTALL_FAIL);
     this.failStatusMap.set(Status.BUNDLING, Status.BUNDLE_FAIL);
     this.failStatusMap.set(Status.BUNDLE_UPLOADING, Status.BUNDLE_UPLOAD_FAIL);
+    this.failStatusMap.set(Status.DECODING_ENV, Status.DECODE_ENV_FAIL);
 
     this.rollbackStatusMap.set(Status.VALIDATE_DATA_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.CLONE_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.CLEAR_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.INSTALL_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.BUNDLE_FAIL, Status.INSTALL_SUCCESS);
+    this.rollbackStatusMap.set(Status.DECODE_ENV_FAIL, Status.INSTALL_SUCCESS);
     this.rollbackStatusMap.set(
       Status.BUNDLE_UPLOAD_FAIL,
       Status.BUNDLE_SUCCESS,

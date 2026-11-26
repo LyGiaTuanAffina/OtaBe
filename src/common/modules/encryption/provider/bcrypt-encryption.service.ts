@@ -9,7 +9,10 @@ export class BcryptEncryptionService extends EncryptionService {
     return hashedPassword;
   }
 
-  public comparePassword(password: string, hashedPassword: string): boolean {
-    return bcrypt.compareSync(password, hashedPassword);
+  public async comparePassword(
+    password: string,
+    hashedPassword: string,
+  ): Promise<boolean> {
+    return await bcrypt.compare(password, hashedPassword);
   }
 }

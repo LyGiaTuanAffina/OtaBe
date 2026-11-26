@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { JwtService, JwtSignOptions } from '@nestjs/jwt';
+import { Platform } from '../../../common/enum/platform.enum';
 import { AppException } from '../../../common/exceptions/app-exception';
 import {
   TokenPayload,
   TokenPayloadType,
 } from '../guards/dto/token-payload.dto';
-import { Platform } from '../../../common/enum/platform.enum';
 type ExpiresIn = JwtSignOptions['expiresIn'];
 
 @Injectable()
@@ -26,6 +26,7 @@ export class AuthTokenService {
       type: tokenPayload.getType(),
       username: tokenPayload.getUsername(),
       nativeVersionId: tokenPayload.getNativeVersionId(),
+      platform: tokenPayload.getPlatform(),
     };
 
     const token = await this.jwtService.signAsync(data, {

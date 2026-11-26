@@ -1,11 +1,10 @@
-import { ConfigService } from '@nestjs/config';
-import { StorageService } from '../storage.service';
-import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
-import { AppException } from '../../../exceptions/app-exception';
-import axios from 'axios';
 import { Injectable } from '@nestjs/common';
-import { LocalStorageService } from './local-storage.service';
+import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
+import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import { Platform } from '../../../enum/platform.enum';
+import { AppException } from '../../../exceptions/app-exception';
+import { LocalStorageService } from './local-storage.service';
 
 @Injectable()
 export class CloudinaryStorageService extends LocalStorageService {
@@ -47,7 +46,7 @@ export class CloudinaryStorageService extends LocalStorageService {
   private splitFile(file: Buffer) {
     const chunks = [];
     const chunkSize =
-      this.configService.get<number>('FIZE_SIZE') ?? this.FIZE_SIZE;
+      Number(this.configService.get<number>('FIZE_SIZE')) || this.FIZE_SIZE;
     for (let i = 0; i < file.length; i += chunkSize) {
       chunks.push(file.subarray(i, i + chunkSize));
     }

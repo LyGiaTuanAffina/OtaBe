@@ -106,24 +106,28 @@ export class BundleService {
     );
   }
 
-  private async insertBundleFailHistory<T>(reason: string) {
-    const bundleFailHistory = new BundleFailHistory();
+  private async insertBundleFailHistory(reason: string) {
+    try {
+      const bundleFailHistory = new BundleFailHistory();
 
-    bundleFailHistory.reason = reason;
-    bundleFailHistory.createdAt = new Date();
-    bundleFailHistory.bundleStatus = this.bundleStatusManager.getStatus();
-    bundleFailHistory.branch =
-      this.bundleStatusManager.currentSourceInfo.branch;
-    bundleFailHistory.nativeVersionId =
-      this.bundleStatusManager.currentSourceInfo.nativeVersionId;
-    bundleFailHistory.commit =
-      this.bundleStatusManager.currentSourceInfo.commit;
-    bundleFailHistory.bundleVersion =
-      this.bundleStatusManager.currentSourceInfo.bundleVersion;
-    bundleFailHistory.platform =
-      this.bundleStatusManager.currentSourceInfo.platform;
+      bundleFailHistory.reason = reason;
+      bundleFailHistory.createdAt = new Date();
+      bundleFailHistory.bundleStatus = this.bundleStatusManager.getStatus();
+      bundleFailHistory.branch =
+        this.bundleStatusManager.currentSourceInfo.branch;
+      bundleFailHistory.nativeVersionId =
+        this.bundleStatusManager.currentSourceInfo.nativeVersionId;
+      bundleFailHistory.commit =
+        this.bundleStatusManager.currentSourceInfo.commit;
+      bundleFailHistory.bundleVersion =
+        this.bundleStatusManager.currentSourceInfo.bundleVersion;
+      bundleFailHistory.platform =
+        this.bundleStatusManager.currentSourceInfo.platform;
 
-    await this.dataSource.manager.save(BundleFailHistory, bundleFailHistory);
+      await this.dataSource.manager.save(BundleFailHistory, bundleFailHistory);
+    } catch (e: any) {
+      this.logger.error(`Create bundle fail history ${e.message}`);
+    }
   }
 
   public async cloneAndInstallPackage(
@@ -200,11 +204,7 @@ export class BundleService {
           `Fail clone and install, Message: ${e.message}, ${this.bundleStatusManager.getStatus()}`,
         );
         this.bundleStatusManager.markFail();
-        try {
-          this.insertBundleFailHistory(e.message);
-        } catch (e: any) {
-          this.logger.error(`Create bundle fail history ${e.message}`);
-        }
+        await this.insertBundleFailHistory(e.message);
       }
     });
 
@@ -345,6 +345,16 @@ export class BundleService {
         const response = new RestResponse(17, 'Validate data fail', null);
         return response;
       }
+
+      case BundleStatusManager.Status.DECODING_ENV: {
+        const response = new RestResponse(18, 'Decoding env', null);
+        return response;
+      }
+
+      case BundleStatusManager.Status.DECODE_ENV_FAIL: {
+        const response = new RestResponse(19, 'Decode fail', null);
+        return response;
+      }
     }
   }
 
@@ -358,6 +368,7 @@ export class BundleService {
     bundle.nativeVersionId =
       this.bundleStatusManager.currentSourceInfo.nativeVersionId;
     bundle.createdAt = new Date();
+    bundle.platform = this.bundleStatusManager.currentSourceInfo.platform;
 
     const bundleLinks: BundleLink[] = [];
     for (const url of urls) {
@@ -394,6 +405,7 @@ export class BundleService {
     this.bundleStatusManager.goNextStatus();
     setTimeout(async () => {
       try {
+        this.bundleStatusManager.goNextStatus();
         const env = this.decodeEnv(createBundleRequest.getEnv());
         const platform = this.bundleStatusManager.currentSourceInfo.platform;
         const bundleVersion =
@@ -409,6 +421,7 @@ export class BundleService {
         );
 
         this.logger.log('Start upload file');
+        this.bundleStatusManager.goNextStatus();
         const urls = await this.storageService.uploadFile(platform);
 
         this.logger.log('Start create bundle');
@@ -419,11 +432,7 @@ export class BundleService {
       } catch (e: any) {
         this.logger.error(`Fail build bundle ${e.message}`);
         this.bundleStatusManager.markFail();
-        try {
-          this.insertBundleFailHistory(e.message);
-        } catch (e: any) {
-          this.logger.error(`Create bundle fail history ${e.message}`);
-        }
+        await this.insertBundleFailHistory(e.message);
       }
     });
 
@@ -527,46 +536,50 @@ export class BundleService {
   public async createTargetBundle(
     createTargetBundleRequest: CreateTargetBundleRequest,
   ) {
+    const nativeVerionId = createTargetBundleRequest.getNativeVersionId();
+    const bundleId = createTargetBundleRequest.getBundleId();
+
     this.logger.log(
-      `Start create target bundle, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+      `Start create target bundle, bundleId: ${bundleId}, nativeVersionId: ${nativeVerionId}`,
     );
+
     const bundle = await this.dataSource.manager.findOneBy(Bundle, {
-      id: createTargetBundleRequest.getBundleId(),
+      id: bundleId,
     });
 
     if (!bundle) {
       this.logger.error(
-        `Fail create target bundle, Message: Bundle is not found, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+        `Fail create target bundle, Message: Bundle is not found, bundleId: ${bundleId}, nativeVersionId: ${nativeVerionId}`,
       );
       throw new AppException('Bundle is not found', 1, 400);
     }
 
-    if (
-      bundle.nativeVersionId !== createTargetBundleRequest.getNativeVersionId()
-    ) {
+    if (bundle.nativeVersionId !== nativeVerionId) {
       this.logger.error(
-        `Fail create target bundle, Message: Bundle is not belong to native version, bundleId: ${createTargetBundleRequest.getBundleId()}, nativeVersionId: ${createTargetBundleRequest.getNativeVersionId()}`,
+        `Fail create target bundle, Message: Bundle is not belong to native version, bundleId: ${bundleId}, nativeVersionId: ${nativeVerionId}`,
       );
       throw new AppException('Bundle is not belong to native version', 2, 400);
     }
 
     let targetBundle = await this.dataSource.manager.findOneBy(TargetBundle, {
-      nativeVersionId: createTargetBundleRequest.getNativeVersionId(),
+      nativeVersionId: nativeVerionId,
     });
 
     if (!targetBundle) {
       targetBundle = new TargetBundle();
-      targetBundle.nativeVersionId =
-        createTargetBundleRequest.getNativeVersionId();
+      targetBundle.nativeVersionId = nativeVerionId;
       targetBundle.createdAt = new Date();
       targetBundle.updatedAt = new Date();
     }
 
-    targetBundle.bundleId = createTargetBundleRequest.getBundleId();
+    targetBundle.bundleId = bundleId;
     targetBundle = await this.dataSource.manager.save(
       TargetBundle,
       targetBundle,
     );
+
+    const key = `${this.GET_BUNDLE_ID_KEY}${nativeVerionId}`;
+    await this.cacheService.delete(key);
 
     const response = new RestResponse(
       1,
@@ -593,11 +606,17 @@ export class BundleService {
     return null;
   }
 
-  private initAndPushUpdateUserToQueue(bundleId: string, username: string) {
+  private initAndPushUpdateUserToQueue(
+    bundleId: string,
+    username: string,
+    nativeVerionId: string,
+  ) {
     const user = new User();
+    user.createAt = new Date();
     user.updateAt = new Date();
     user.currentBundleId = bundleId;
     user.deviceId = username;
+    user.nativeVersionId = nativeVerionId;
     this.createUserQueueService.push(user);
   }
 
@@ -626,11 +645,15 @@ export class BundleService {
     let bundleFile = await this.checkAndGetBundle(nativeVersionId, bundleId);
 
     if (bundleFile) {
-      this.initAndPushUpdateUserToQueue(bundleId, tokenPayload.getUsername());
+      this.initAndPushUpdateUserToQueue(
+        bundleId,
+        tokenPayload.getUsername(),
+        nativeVersionId,
+      );
       return new StreamableFile(bundleFile);
     }
 
-    await await this.singleRunner.run(
+    await this.singleRunner.run(
       this.GET_BUNDLE_PENDING_KEY(nativeVersionId, bundleId),
       async () => {
         const nativeVersion = await this.dataSource.manager
@@ -650,11 +673,11 @@ export class BundleService {
           .where('nativeVersion.id = :nativeVersionId', {
             nativeVersionId: nativeVersionId,
           })
-          .where('bundle.id = targetBundle.bundleId')
-          .where('bundle.id = :bundleId', {
+          .andWhere('bundle.id = targetBundle.bundleId')
+          .andWhere('bundle.id = :bundleId', {
             bundleId: bundleId,
           })
-          .where('bundle.platform = :platform', {
+          .andWhere('bundle.platform = :platform', {
             platform: platform,
           })
           .getOne();
@@ -701,7 +724,11 @@ export class BundleService {
       throw new AppException('Internal server error', 2, 500);
     }
 
-    this.initAndPushUpdateUserToQueue(bundleId, tokenPayload.getUsername());
+    this.initAndPushUpdateUserToQueue(
+      bundleId,
+      tokenPayload.getUsername(),
+      nativeVersionId,
+    );
     return new StreamableFile(bundleFile);
   }
 
@@ -748,13 +775,14 @@ export class BundleService {
             'targetBundle.nativeVersionId = nativeVersion.id',
           )
           .where('nativeVersion.id = :nativeVersionId', {
-            appId: nativeVersionId,
+            nativeVersionId: nativeVersionId,
           })
-          .where('bundle.id = targetBundle.bundleId')
-          .where('bundle.platform = :platform', {
+          .andWhere('bundle.id = targetBundle.bundleId')
+          .andWhere('bundle.platform = :platform', {
             platform: platform,
           })
           .getOne();
+
         if (!nativeVersion) {
           throw new AppException('Bundle is not found', 1, 400);
         }
@@ -765,7 +793,7 @@ export class BundleService {
         }
 
         const bundleId = detailNativeVersion.targetBundle.bundleId;
-        this.cacheService.set(
+        await this.cacheService.set(
           `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
           bundleId,
         );
@@ -805,11 +833,7 @@ export class BundleService {
       } catch (e: any) {
         this.logger.error(`Fail upload bundle again ${e.message}`);
         this.bundleStatusManager.markFail();
-        try {
-          this.insertBundleFailHistory(e.message);
-        } catch (e: any) {
-          this.logger.error(`Create bundle fail history ${e.message}`);
-        }
+        await this.insertBundleFailHistory(e.message);
       }
     });
     return new RestResponse(1, 'Start upload bundle', null);

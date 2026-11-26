@@ -53,7 +53,7 @@ export class AuthService {
           );
 
           if (!nativeVersion) {
-            throw new AppException('Password or username is incorrect', 3, 400);
+            throw new AppException('Password or username is incorrect', 2, 400);
           }
           this.cacheService.set(
             `${this.GET_APP_PASSWORD_KEY}${nativeVersion.id}`,
@@ -71,7 +71,7 @@ export class AuthService {
       throw new AppException('Internal Server Error', 1, 500);
     }
 
-    const result = this.encryptionService.comparePassword(
+    const result = await this.encryptionService.comparePassword(
       password,
       nativeVersion.password,
     );
@@ -79,15 +79,6 @@ export class AuthService {
     if (!result) {
       throw new AppException('Password or username is incorrect', 2, 400);
     }
-
-    const user = new User();
-    user.appId = nativeVersion.appId;
-    user.deviceId = appLoginRequest.getDeviceId();
-    user.currentNativeVersionId = nativeVersion.id;
-    user.createAt = new Date();
-    user.updateAt = new Date();
-
-    this.createUserQueueService.push(user);
 
     const tokenPayload = new TokenPayload(
       TokenPayloadType.APP,
@@ -118,7 +109,7 @@ export class AuthService {
       throw new AppException('Username or password is incorrect', 1, 400);
     }
 
-    const res = this.encryptionService.comparePassword(
+    const res = await this.encryptionService.comparePassword(
       password,
       admin.password,
     );
