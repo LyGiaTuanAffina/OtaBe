@@ -26,7 +26,7 @@ export class CreateUserQueueService {
         .execute();
       this.users = this.users.slice(this.maxLength);
     } catch (ex: any) {
-      this.LOGGER.error(`Insert user fail: message${ex.message}`);
+      this.LOGGER.error(`Insert user fail: message: ${ex.message}`);
     }
   }
 

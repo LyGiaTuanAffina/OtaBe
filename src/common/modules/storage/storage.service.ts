@@ -1,3 +1,4 @@
+import { ReadStream } from 'fs';
 import { Platform } from '../../enum/platform.enum';
 
 export abstract class StorageService {
@@ -10,7 +11,7 @@ export abstract class StorageService {
     bundleId: string,
   ): Promise<void>;
 
-  public abstract getLocalFile(bundleId: string): Promise<Buffer>;
+  public abstract getLocalFile(bundleId: string): Promise<ReadStream>;
 
   public abstract checkLocalFileExist(fileName: string): Promise<boolean>;
 

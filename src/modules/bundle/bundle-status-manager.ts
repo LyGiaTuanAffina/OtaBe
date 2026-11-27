@@ -17,13 +17,13 @@ enum Status {
   BUNDLE_UPLOADING = 'BUNDLE_UPLOADING',
   BUNDLE_UPLOAD_SUCCESS = 'BUNDLE_UPLOAD_SUCCESS',
 
-  DECODE_ENV_FAIL = 'DECODE_ENV_FAIL',
+  VALIDATE_DATA_FAIL = 'VALIDATE_DATA_FAIL',
   CLEAR_FAIL = 'CLEAR_FAIL',
   CLONE_FAIL = 'CLONE_FAIL',
   INSTALL_FAIL = 'INSTALL_FAIL',
+  DECODE_ENV_FAIL = 'DECODE_ENV_FAIL',
   BUNDLE_FAIL = 'BUNDLE_FAIL',
   BUNDLE_UPLOAD_FAIL = 'BUNDLE_UPLOAD_FAIL',
-  VALIDATE_DATA_FAIL = 'VALIDATE_DATA_FAIL',
 }
 
 class CurrentSourceInfo {
@@ -44,6 +44,7 @@ export class BundleStatusManager {
   private readonly statusMap = new Map();
   private readonly failStatusMap = new Map();
   private readonly rollbackStatusMap = new Map();
+  private readonly resetStatusMap = new Map();
   public static readonly Status = Status;
   public readonly currentSourceInfo = new CurrentSourceInfo();
 
@@ -68,6 +69,16 @@ export class BundleStatusManager {
     this.failStatusMap.set(Status.BUNDLE_UPLOADING, Status.BUNDLE_UPLOAD_FAIL);
     this.failStatusMap.set(Status.DECODING_ENV, Status.DECODE_ENV_FAIL);
 
+    this.resetStatusMap.set(Status.VALIDATE_DATA_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.CLONE_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.CLEAR_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.INSTALL_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.BUNDLE_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.DECODE_ENV_FAIL, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.INSTALL_SUCCESS, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.BUNDLE_SUCCESS, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.BUNDLE_UPLOAD_SUCCESS, Status.AVAILABLE);
+
     this.rollbackStatusMap.set(Status.VALIDATE_DATA_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.CLONE_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.CLEAR_FAIL, Status.AVAILABLE);
@@ -76,10 +87,6 @@ export class BundleStatusManager {
     this.rollbackStatusMap.set(Status.DECODE_ENV_FAIL, Status.INSTALL_SUCCESS);
     this.rollbackStatusMap.set(
       Status.BUNDLE_UPLOAD_FAIL,
-      Status.BUNDLE_SUCCESS,
-    );
-    this.rollbackStatusMap.set(
-      Status.BUNDLE_UPLOAD_SUCCESS,
       Status.BUNDLE_SUCCESS,
     );
   }
@@ -91,19 +98,23 @@ export class BundleStatusManager {
   public markFail() {
     const failStatus = this.failStatusMap.get(this.status);
     if (!failStatus) {
-      throw new AppException('Status is not found', 1, 400);
+      throw new AppException('Status is not found', 1, 500);
     }
     this.status = failStatus;
   }
 
   public resetStatus() {
+    const resetStatus = this.resetStatusMap.get(this.status);
+    if (!resetStatus) {
+      throw new AppException('Cannot reset', 2, 400);
+    }
     this.status = Status.AVAILABLE;
   }
 
   public rollbackStatus() {
     const rollbackStatus = this.rollbackStatusMap.get(this.status);
     if (!rollbackStatus) {
-      throw new AppException('Status is not found', 2, 400);
+      throw new AppException('Cannot rollback', 2, 400);
     }
     this.status = rollbackStatus;
   }

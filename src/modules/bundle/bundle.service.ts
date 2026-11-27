@@ -29,6 +29,7 @@ import { CreateNativeVersionRequest } from './dto/native-version/create-native-v
 import { CreateNativeVersionResponse } from './dto/native-version/create-native-version-response.dto';
 import { BundleLocalSourceService } from './services/bundle-local-source.service';
 import { BundleSourceHostingService } from './services/bundle-source-hosting.service';
+import { Platform } from '../../common/enum/platform.enum';
 
 @Injectable()
 export class BundleService {
@@ -46,9 +47,18 @@ export class BundleService {
   ) {}
 
   private readonly logger = new Logger(BundleService.name);
-  private readonly GET_BUNDLE_ID_KEY = 'GET_BUNDLE_ID:nativeVersionId-';
-  private readonly GET_BUNDLE_ID_PENDING_KEY =
-    'GET_BUNDLE_ID_PENDING:nativeVersionId-';
+  private readonly GET_BUNDLE_ID_PENDING_KEY = (
+    nativeVersionId: string,
+    platform: Platform,
+  ) => {
+    return `GET_BUNDLE_ID_PENDING:nativeVersionId-${nativeVersionId}:platform:${platform}`;
+  };
+  private readonly GET_BUNDLE_ID_KEY = (
+    nativeVersionId: string,
+    platform: Platform,
+  ) => {
+    return `GET_BUNDLE_ID:nativeVersionId-${nativeVersionId}:platform-${platform}`;
+  };
   private readonly GET_BUNDLE_KEY = (
     nativeVerionId: string,
     bundleId: string,
@@ -561,25 +571,30 @@ export class BundleService {
       throw new AppException('Bundle is not belong to native version', 2, 400);
     }
 
+    const platform =
+      bundle.platform === 'android' ? Platform.ANDROID : Platform.IOS;
+
     let targetBundle = await this.dataSource.manager.findOneBy(TargetBundle, {
       nativeVersionId: nativeVerionId,
+      platform: platform,
     });
 
     if (!targetBundle) {
       targetBundle = new TargetBundle();
       targetBundle.nativeVersionId = nativeVerionId;
       targetBundle.createdAt = new Date();
-      targetBundle.updatedAt = new Date();
     }
 
     targetBundle.bundleId = bundleId;
+    targetBundle.platform = platform;
+    targetBundle.updatedAt = new Date();
     targetBundle = await this.dataSource.manager.save(
       TargetBundle,
       targetBundle,
     );
 
-    const key = `${this.GET_BUNDLE_ID_KEY}${nativeVerionId}`;
-    await this.cacheService.delete(key);
+    const bundleIdKey = this.GET_BUNDLE_ID_KEY(nativeVerionId, platform);
+    await this.cacheService.delete(bundleIdKey);
 
     const response = new RestResponse(
       1,
@@ -664,8 +679,8 @@ export class BundleService {
             'bundle',
             'bundle.nativeVersionId = nativeVersion.id',
           )
-          .leftJoinAndMapOne(
-            'nativeVersion.targetBundle',
+          .leftJoinAndMapMany(
+            'nativeVersion.targetBundles',
             TargetBundle,
             'targetBundle',
             'targetBundle.nativeVersionId = nativeVersion.id',
@@ -688,8 +703,8 @@ export class BundleService {
 
         const detailNativeVersion = nativeVersion as DetailNativeVersion;
 
-        if (!detailNativeVersion.targetBundle) {
-          throw new AppException('Bundle id is not found', 2, 400);
+        if (!detailNativeVersion.targetBundles.length) {
+          throw new AppException('Bundle is not found', 2, 400);
         }
 
         const bundleLinks = await this.dataSource.manager.find(BundleLink, {
@@ -735,20 +750,24 @@ export class BundleService {
   public async getBundleId(request: AuthRequest) {
     const tokenPayload = request.tokenPayload;
     if (!tokenPayload) {
-      throw new AppException('Token payload is null', 401, 401);
+      throw new AppException('Token is incorrect', 401, 401);
     }
 
     const nativeVersionId = tokenPayload.getNativeVersionId();
     if (!nativeVersionId) {
-      throw new AppException('Native version id is null', 400, 400);
+      throw new AppException('Token is incorrect', 401, 401);
     }
 
     const platform = tokenPayload.getPlatform();
 
+    if (!platform) {
+      throw new AppException('Token is incorrect', 401, 401);
+    }
+
     this.logger.log(`Get bundle id, by: ${tokenPayload.getUsername()}`);
 
     let bundleId = await this.cacheService.get<string>(
-      `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+      this.GET_BUNDLE_ID_KEY(nativeVersionId, platform),
     );
 
     if (bundleId) {
@@ -758,7 +777,7 @@ export class BundleService {
     }
 
     await this.singleRunner.run(
-      `${this.GET_BUNDLE_ID_PENDING_KEY}${nativeVersionId}`,
+      this.GET_BUNDLE_ID_PENDING_KEY(nativeVersionId, platform),
       async () => {
         const nativeVersion = await this.dataSource.manager
           .createQueryBuilder(NativeVersion, 'nativeVersion')
@@ -768,8 +787,8 @@ export class BundleService {
             'bundle',
             'bundle.nativeVersionId = nativeVersion.id',
           )
-          .leftJoinAndMapOne(
-            'nativeVersion.targetBundle',
+          .leftJoinAndMapMany(
+            'nativeVersion.targetBundles',
             TargetBundle,
             'targetBundle',
             'targetBundle.nativeVersionId = nativeVersion.id',
@@ -788,20 +807,20 @@ export class BundleService {
         }
         const detailNativeVersion = nativeVersion as DetailNativeVersion;
 
-        if (!detailNativeVersion.targetBundle) {
-          throw new AppException('Bundle id is not found', 2, 400);
+        if (!detailNativeVersion.targetBundles.length) {
+          throw new AppException('Bundle is not found', 2, 400);
         }
 
-        const bundleId = detailNativeVersion.targetBundle.bundleId;
+        const bundleId = detailNativeVersion.targetBundles[0].bundleId;
         await this.cacheService.set(
-          `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+          this.GET_BUNDLE_ID_KEY(nativeVersionId, platform),
           bundleId,
         );
       },
     );
 
     bundleId = await this.cacheService.get<string>(
-      `${this.GET_BUNDLE_ID_KEY}${nativeVersionId}`,
+      this.GET_BUNDLE_ID_KEY(nativeVersionId, platform),
     );
 
     if (!bundleId) {

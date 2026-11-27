@@ -1,7 +1,7 @@
 import path, { dirname } from 'path';
 import { StorageService } from '../storage.service';
 import { mkdir, writeFile, readFile } from 'fs/promises';
-import { existsSync } from 'fs';
+import { createReadStream, existsSync, ReadStream } from 'fs';
 import { Platform } from '../../../enum/platform.enum';
 
 export abstract class LocalStorageService extends StorageService {
@@ -20,9 +20,9 @@ export abstract class LocalStorageService extends StorageService {
     await writeFile(filePath, file);
   }
 
-  public async getLocalFile(fileName: string): Promise<Buffer> {
+  public async getLocalFile(fileName: string): Promise<ReadStream> {
     const filePath = this.getFilePath(fileName);
-    return await readFile(filePath);
+    return createReadStream(filePath);
   }
 
   public async checkLocalFileExist(fileName: string): Promise<boolean> {

@@ -1,4 +1,4 @@
-import { IsString } from 'class-validator';
+import { IsEnum, IsString } from 'class-validator';
 import { Platform } from '../../../../common/enum/platform.enum';
 
 export class AppLoginRequest {
@@ -11,7 +11,7 @@ export class AppLoginRequest {
   @IsString()
   private readonly password: string;
 
-  @IsString()
+  @IsEnum(Platform)
   private readonly platform: Platform;
 
   constructor(

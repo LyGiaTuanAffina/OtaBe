@@ -23,11 +23,11 @@ export class CloudinaryStorageService extends LocalStorageService {
   private async pushSource(
     buffer: Buffer,
   ): Promise<UploadApiResponse | undefined> {
-    return new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
         { resource_type: 'raw' },
         (err, result) => {
-          if (err) return reject(new AppException(`${err.message}`, 1, 400));
+          if (err) return reject(new AppException(`${err.message}`, 1, 500));
           resolve(result);
         },
       );
@@ -57,9 +57,13 @@ export class CloudinaryStorageService extends LocalStorageService {
     const buffer = await super.getBundleBuffer(platform);
     const chunks = this.splitFile(buffer);
     const results = await this.pushFile(chunks);
-    const urls = results.map((result) => {
-      return result?.url ?? '';
-    });
+    const urls = [];
+    for (const result of results) {
+      if (!result?.secure_url) {
+        throw new AppException('Url is empty', 1, 500);
+      }
+      urls.push(result?.secure_url);
+    }
     return urls;
   }
 

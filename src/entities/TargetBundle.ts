@@ -17,4 +17,7 @@ export class TargetBundle {
 
   @Column("timestamp with time zone", { name: "updatedAt" })
   updatedAt!: Date;
+
+  @Column("text", { name: "platform" })
+  platform!: string;
 }
