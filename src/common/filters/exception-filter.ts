@@ -26,7 +26,7 @@ export class AppExceptionsFilter implements ExceptionFilter {
         const messages = (repsonse as any).message;
         if (typeof messages === 'string') {
           message = messages;
-        } else {
+        } else if (messages instanceof Array) {
           message = messages.join(', ');
         }
       } else {
