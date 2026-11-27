@@ -26,7 +26,7 @@ export class CreateUserQueueService {
         .execute();
       this.users = this.users.slice(this.maxLength);
     } catch (ex: any) {
-      this.LOGGER.log(`Insert user fail: message${ex.message}`);
+      this.LOGGER.error(`Insert user fail: message${ex.message}`);
     }
   }
 
@@ -43,7 +43,7 @@ export class CreateUserQueueService {
     setTimeout(async () => {
       await this.insertUsers();
       await this.startInsert();
-    });
+    }, 3000);
   }
 
   public push(user: User) {
@@ -54,7 +54,6 @@ export class CreateUserQueueService {
       _user.updateAt = user.updateAt;
       _user.nativeVersionId = user.nativeVersionId;
       _user.currentBundleId = user.currentBundleId;
-      _user.bundleId = user.bundleId;
     }
 
     if (!this.canStart) {
