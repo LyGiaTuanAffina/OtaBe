@@ -1,7 +1,7 @@
-import { IsString } from 'class-validator';
+import { IsNumberString } from 'class-validator';
 
 export class GetBundleRequest {
-  @IsString()
+  @IsNumberString()
   private readonly bundleId: string;
 
   constructor(bundleId: string) {

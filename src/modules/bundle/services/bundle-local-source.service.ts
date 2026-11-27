@@ -147,27 +147,23 @@ export class BundleLocalSourceService {
     platform: Platform,
     handle?: (data: string) => void,
   ): Promise<void> {
-    try {
-      this.logger.log('Start build hbc bundle');
+    this.logger.log('Start build hbc bundle');
 
-      const hermesPath = await this.getHermesPath();
+    const hermesPath = await this.getHermesPath();
 
-      const exec = this.execAsync(
-        `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
-      );
+    const exec = this.execAsync(
+      `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
+    );
 
-      exec.child.stdout?.on('data', (chunk) => {
-        handle?.(chunk.toString());
-      });
+    exec.child.stdout?.on('data', (chunk) => {
+      handle?.(chunk.toString());
+    });
 
-      exec.child.stderr?.on('data', (chunk) => {
-        handle?.(chunk.toString());
-      });
+    exec.child.stderr?.on('data', (chunk) => {
+      handle?.(chunk.toString());
+    });
 
-      await exec;
-    } catch (e: any) {
-      this.logger.error(`Some error occur ${e.message}`);
-    }
+    await exec;
   }
 
   private async insertEnv(env: Record<string, string>): Promise<void> {

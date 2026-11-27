@@ -36,7 +36,7 @@ export class BundleController {
   }
 
   @UseGuards(AdminAuthGuard)
-  @Post('/bundle/rollback')
+  @Post('/bundle/status/rollback')
   public rollbackBundleStatus(@Query('isReset') isReset: boolean) {
     return this.bundleService.rollbackSourceStatus(isReset);
   }

@@ -1,11 +1,11 @@
-import { IsEnum, IsString } from 'class-validator';
+import { IsEnum, IsNumberString, IsString } from 'class-validator';
 import { Platform } from '../../../../common/enum/platform.enum';
 
 export class AppLoginRequest {
   @IsString()
   private readonly deviceId: string;
 
-  @IsString()
+  @IsNumberString()
   private readonly nativeVersionId: string;
 
   @IsString()

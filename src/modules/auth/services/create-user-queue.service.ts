@@ -14,6 +14,7 @@ export class CreateUserQueueService {
   private async insertUsers() {
     try {
       const currentUsers = this.users.slice(0, this.maxLength);
+      this.users = this.users.slice(this.maxLength);
       await this.datasource
         .createQueryBuilder()
         .insert()
@@ -24,7 +25,6 @@ export class CreateUserQueueService {
           ['deviceId'],
         )
         .execute();
-      this.users = this.users.slice(this.maxLength);
     } catch (ex: any) {
       this.LOGGER.error(`Insert user fail: message: ${ex.message}`);
     }

@@ -58,17 +58,18 @@ export class AppExceptionsFilter implements ExceptionFilter {
     }
 
     const isQueryFailedError = exception instanceof QueryFailedError;
+
     if (isQueryFailedError) {
-      this.logger.error(`Query failed error: Message ${exception.message}`);
-      res.status(400).json({
-        code: 400,
+      this.logger.error(`Query failed error: Message ${exception.stack}`);
+      res.status(500).json({
+        code: 500,
         data: null,
-        message: `Query failed error, Message: ${exception.message}`,
+        message: 'Internal server error',
       });
       return;
     }
 
-    this.logger.error(`Internal server error: ${exception.message}`);
+    this.logger.error('Internal server error');
 
     res.status(500).json({
       code: 500,
