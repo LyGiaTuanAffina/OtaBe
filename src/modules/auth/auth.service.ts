@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { AppException } from '../../common/exceptions/app-exception';
+import { CacheService } from '../../common/modules/cache/cache.service';
 import { EncryptionService } from '../../common/modules/encryption/encryption.service';
+import { SingleRunner } from '../../common/modules/utils/single-runner.service';
 import { RestResponse } from '../../common/rest-response';
 import { Admin } from '../../entities/Admin';
 import { NativeVersion } from '../../entities/NativeVersion';
@@ -10,10 +12,6 @@ import { AppLoginRequest } from './dto/login/app-login-request.dto';
 import { LoginResponse } from './dto/login/login-response.dto';
 import { TokenPayload, TokenPayloadType } from './guards/dto/token-payload.dto';
 import { AuthTokenService } from './token/auth-token.service';
-import { CreateUserQueueService } from './services/create-user-queue.service';
-import { User } from '../../entities/User';
-import { CacheService } from '../../common/modules/cache/cache.service';
-import { SingleRunner } from '../../common/modules/utils/single-runner.service';
 
 @Injectable()
 export class AuthService {
@@ -21,7 +19,6 @@ export class AuthService {
     private readonly dataSource: DataSource,
     private readonly encryptionService: EncryptionService,
     private readonly authTokenService: AuthTokenService,
-    private readonly createUserQueueService: CreateUserQueueService,
     private readonly cacheService: CacheService,
     private readonly singleRunner: SingleRunner,
   ) {}

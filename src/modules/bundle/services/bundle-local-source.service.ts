@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { exec, ExecException } from 'child_process';
+import { exec, ExecException, execSync } from 'child_process';
 import fs from 'fs/promises';
 import { Platform } from '../../../common/enum/platform.enum';
 import { BundleStatusManager } from '../bundle-status-manager';
@@ -14,11 +14,20 @@ export class BundleLocalSourceService {
 
   private readonly execAsync = promisify(exec);
 
+  private getRemoveDirCmd() {
+    switch (process.platform) {
+      case 'win32':
+        return 'rmdir /s /q mobile\\src';
+      default:
+        return 'rm -rf mobile/src';
+    }
+  }
+
   public async clearOldSource(handle?: (data: string) => void): Promise<void> {
     this.bundleStatusManager.goNextStatus();
     try {
       this.logger.log('Start remove old source');
-      const exec = this.execAsync('rmdir /s /q mobile\\src');
+      const exec = this.execAsync(this.getRemoveDirCmd());
       exec.child.stdout?.on('data', (chunk) => {
         handle?.(chunk.toString());
       });
@@ -36,7 +45,7 @@ export class BundleLocalSourceService {
   ): Promise<void> {
     this.bundleStatusManager.goNextStatus();
     this.logger.log('Start install package');
-    const exec = this.execAsync('cd mobile\\src & npm i --legacy-peer-deps');
+    const exec = this.execAsync('cd mobile/src && npm i --legacy-peer-deps');
     exec.child.stdout?.on('data', (chunk) => {
       handle?.(chunk.toString());
     });
@@ -53,7 +62,7 @@ export class BundleLocalSourceService {
     this.logger.log('Start build js bundle');
 
     const exec = this.execAsync(
-      `cd mobile/src & npx react-native bundle --platform ${platform} --dev false --entry-file index.js --bundle-output ../bundle/js/${platform}/bundle.js --assets-dest ../bundle/js/${platform}/res --reset-cache`,
+      `cd mobile/src && npx react-native bundle --platform ${platform} --dev false --entry-file index.js --bundle-output ../bundle/js/${platform}/bundle.js --assets-dest ../bundle/js/${platform}/res --reset-cache`,
     );
     exec.child.stdout?.on('data', (chunk) => {
       handle?.(chunk.toString());
@@ -65,6 +74,75 @@ export class BundleLocalSourceService {
     await exec;
   }
 
+  private async checkVersion() {
+    const version = execSync(
+      `cd mobile/src && node -p "require('react-native/package.json').version"`,
+      { stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+      .toString()
+      .trim();
+    return version;
+  }
+
+  private readonly osMap = {
+    win32: 'win64-bin',
+    darwin: 'osx-bin',
+    linux: 'linux64-bin',
+  };
+
+  private baseBuildRNPath(dir: string[]) {
+    const key = process.platform as keyof typeof this.osMap;
+    let path = [
+      ...dir,
+      this.osMap[key],
+      process.platform == 'win32' ? 'hermesc.exe' : 'hermesc',
+    ];
+    return path.join(process.platform === 'win32' ? '\\' : '/');
+  }
+
+  private buildRN68Path() {
+    return this.baseBuildRNPath([
+      'mobile',
+      'src',
+      'node_modules',
+      'hermes-engine',
+    ]);
+  }
+
+  private buildRN82Path() {
+    return this.baseBuildRNPath([
+      'mobile',
+      'src',
+      'node_modules',
+      'react-native',
+      'sdks',
+      'hermesc',
+    ]);
+  }
+
+  private buildRNCurrentPath() {
+    return this.baseBuildRNPath([
+      'mobile',
+      'src',
+      'node_modules',
+      'hermes-compiler',
+      'hermesc',
+    ]);
+  }
+
+  private async getHermesPath() {
+    const rnVersion = await this.checkVersion();
+    const number = Number(rnVersion.substring(2, 4));
+    const key = number < 69 ? '0.1.0' : number < 82 ? '0.2.0' : 'current';
+    const hermesPathMap = {
+      '0.1.0': this.buildRN68Path(),
+      '0.2.0': this.buildRN82Path(),
+      current: this.buildRNCurrentPath(),
+    };
+
+    return hermesPathMap[key];
+  }
+
   private async buildHbcBundle(
     platform: Platform,
     handle?: (data: string) => void,
@@ -72,9 +150,12 @@ export class BundleLocalSourceService {
     try {
       this.logger.log('Start build hbc bundle');
 
+      const hermesPath = await this.getHermesPath();
+
       const exec = this.execAsync(
-        `mobile\\src\\node_modules\\hermes-compiler\\hermesc\\win64-bin\\hermesc.exe -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
+        `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
       );
+
       exec.child.stdout?.on('data', (chunk) => {
         handle?.(chunk.toString());
       });
