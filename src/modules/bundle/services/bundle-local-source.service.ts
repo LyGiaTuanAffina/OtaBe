@@ -1,10 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { exec, ExecException, execSync } from 'child_process';
+import { exec, execSync } from 'child_process';
 import fs from 'fs/promises';
+import { promisify } from 'util';
 import { Platform } from '../../../common/enum/platform.enum';
 import { BundleStatusManager } from '../bundle-status-manager';
-import { promisify } from 'util';
-import { stdout } from 'process';
 
 @Injectable()
 export class BundleLocalSourceService {
@@ -152,7 +151,7 @@ export class BundleLocalSourceService {
     const hermesPath = await this.getHermesPath();
 
     const exec = this.execAsync(
-      `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
+      `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js -w`,
     );
 
     exec.child.stdout?.on('data', (chunk) => {

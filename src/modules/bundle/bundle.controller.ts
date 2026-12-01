@@ -53,11 +53,11 @@ export class BundleController {
 
   @UseGuards(AppAuthGuard)
   @Get('/bundle')
-  public getBundle(
+  public getBundleLinks(
     @Query() getBundleRequest: GetBundleRequest,
     @Req() request: AuthRequest,
   ) {
-    return this.bundleService.getBundle(getBundleRequest, request);
+    return this.bundleService.getBundleLinks(getBundleRequest, request);
   }
 
   @UseGuards(AppAuthGuard)

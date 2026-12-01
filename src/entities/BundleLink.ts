@@ -9,8 +9,8 @@ export class BundleLink {
   @Column("bigint", { name: "bundleId" })
   bundleId!: string;
 
-  @Column("text", { name: "link" })
-  link!: string;
+  @Column("text", { name: "cloudId" })
+  cloudId!: string;
 
   @Column("timestamp with time zone", { name: "createdAt" })
   createdAt!: Date;

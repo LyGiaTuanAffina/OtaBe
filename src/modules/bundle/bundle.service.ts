@@ -1,5 +1,6 @@
-import { Injectable, Logger, StreamableFile } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { Platform } from '../../common/enum/platform.enum';
 import { AppException } from '../../common/exceptions/app-exception';
 import { CacheService } from '../../common/modules/cache/cache.service';
 import { EncryptionService } from '../../common/modules/encryption/encryption.service';
@@ -24,12 +25,12 @@ import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-req
 import { DetailNativeVersion } from './dto/bundle/detail-bundle.dto';
 import { GetBundleIdResponse } from './dto/bundle/get-bundle-id-response.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
+import { GetBundleResponse } from './dto/bundle/get-bundle-response.dto';
 import { BundleEvent, BundleEventType } from './dto/event/bundle-event.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { CreateNativeVersionResponse } from './dto/native-version/create-native-version-response.dto';
 import { BundleLocalSourceService } from './services/bundle-local-source.service';
 import { BundleSourceHostingService } from './services/bundle-source-hosting.service';
-import { Platform } from '../../common/enum/platform.enum';
 
 @Injectable()
 export class BundleService {
@@ -368,7 +369,7 @@ export class BundleService {
     }
   }
 
-  private async createBundle(urls: string[], version: string) {
+  private async createBundle(cloudIds: string[], version: string) {
     this.logger.log(`Start insert bundle record to db`);
 
     const bundle = new Bundle();
@@ -381,10 +382,10 @@ export class BundleService {
     bundle.platform = this.bundleStatusManager.currentSourceInfo.platform;
 
     const bundleLinks: BundleLink[] = [];
-    for (const url of urls) {
+    for (const cloudId of cloudIds) {
       const bundleLink = new BundleLink();
       bundleLink.createdAt = new Date();
-      bundleLink.link = url;
+      bundleLink.cloudId = cloudId;
       bundleLinks.push(bundleLink);
     }
 
@@ -432,10 +433,10 @@ export class BundleService {
 
         this.logger.log('Start upload file');
         this.bundleStatusManager.goNextStatus();
-        const urls = await this.storageService.uploadFile(platform);
+        const ids = await this.storageService.uploadFile(platform);
 
         this.logger.log('Start create bundle');
-        await this.createBundle(urls, bundleVersion);
+        await this.createBundle(ids, bundleVersion);
 
         this.logger.log('Finish build bundle and upload bundle');
         this.bundleStatusManager.goNextStatus();
@@ -596,29 +597,13 @@ export class BundleService {
     const bundleIdKey = this.GET_BUNDLE_ID_KEY(nativeVerionId, platform);
     await this.cacheService.delete(bundleIdKey);
 
-    const response = new RestResponse(
-      1,
-      'Create target bundle success',
-      targetBundle,
-    );
-
-    return response;
+    return new RestResponse(1, 'Create target bundle success', targetBundle);
   }
 
-  private async checkAndGetBundle(nativeVersionId: string, bundleId: string) {
-    const localFileName = await this.cacheService.get<string>(
+  private async getBundleCloudIds(nativeVersionId: string, bundleId: string) {
+    return await this.cacheService.get<string[]>(
       this.GET_BUNDLE_KEY(nativeVersionId, bundleId),
     );
-
-    const isLocalFileExist =
-      localFileName &&
-      (await this.storageService.checkLocalFileExist(localFileName));
-
-    if (localFileName && isLocalFileExist) {
-      const bundleFile = await this.storageService.getLocalFile(localFileName);
-      return bundleFile;
-    }
-    return null;
   }
 
   private initAndPushUpdateUserToQueue(
@@ -635,10 +620,10 @@ export class BundleService {
     this.createUserQueueService.push(user);
   }
 
-  public async getBundle(
+  public async getBundleLinks(
     getBundleRequest: GetBundleRequest,
     request: AuthRequest,
-  ): Promise<StreamableFile> {
+  ): Promise<RestResponse<GetBundleResponse>> {
     const tokenPayload = request.tokenPayload;
     if (!tokenPayload) {
       throw new AppException('Token is incorrect', 401, 401);
@@ -657,15 +642,19 @@ export class BundleService {
     }
 
     const bundleId = getBundleRequest.getBundleId();
-    let bundleFile = await this.checkAndGetBundle(nativeVersionId, bundleId);
+    let cloudIds = await this.getBundleCloudIds(nativeVersionId, bundleId);
 
-    if (bundleFile) {
+    if (cloudIds) {
       this.initAndPushUpdateUserToQueue(
         bundleId,
         tokenPayload.getUsername(),
         nativeVersionId,
       );
-      return new StreamableFile(bundleFile);
+
+      const signLinks = await this.storageService.getSignLinks(cloudIds);
+      const getBundleResponse = new GetBundleResponse(signLinks);
+      const restResponse = new RestResponse(1, 'Success', getBundleResponse);
+      return restResponse;
     }
 
     await this.singleRunner.run(
@@ -720,22 +709,20 @@ export class BundleService {
           throw new AppException('Bundle link list is empty', 2, 400);
         }
 
-        const urls = bundleLinks.map((bundleLink) => {
-          return bundleLink.link;
+        const cloudIds = bundleLinks.map((bundleLink) => {
+          return bundleLink.cloudId;
         });
 
-        const bundleFile = await this.storageService.getFile(urls);
-        const fileName = `bundle-${bundleId}`;
-        await this.storageService.uploadLocalStorage(bundleFile, fileName);
         await this.cacheService.set(
           this.GET_BUNDLE_KEY(nativeVersionId, bundleId),
-          fileName,
+          cloudIds,
         );
       },
     );
-    bundleFile = await this.checkAndGetBundle(nativeVersionId, bundleId);
 
-    if (!bundleFile) {
+    cloudIds = await this.getBundleCloudIds(nativeVersionId, bundleId);
+
+    if (!cloudIds) {
       throw new AppException('Internal server error', 2, 500);
     }
 
@@ -744,7 +731,12 @@ export class BundleService {
       tokenPayload.getUsername(),
       nativeVersionId,
     );
-    return new StreamableFile(bundleFile);
+
+    const signLinks = await this.storageService.getSignLinks(cloudIds);
+
+    const getBundleResponse = new GetBundleResponse(signLinks);
+    const restResponse = new RestResponse(1, 'Success', getBundleResponse);
+    return restResponse;
   }
 
   public async getBundleId(request: AuthRequest) {

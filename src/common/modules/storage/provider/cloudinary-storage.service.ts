@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
+import { readFile } from 'fs/promises';
+import path from 'path';
 import { Platform } from '../../../enum/platform.enum';
 import { AppException } from '../../../exceptions/app-exception';
-import { LocalStorageService } from './local-storage.service';
+import { StorageService } from '../storage.service';
 
 @Injectable()
-export class CloudinaryStorageService extends LocalStorageService {
+export class CloudinaryStorageService extends StorageService {
   private readonly FIZE_SIZE = 5242880;
 
   constructor(private readonly configService: ConfigService) {
@@ -25,7 +26,7 @@ export class CloudinaryStorageService extends LocalStorageService {
   ): Promise<UploadApiResponse | undefined> {
     return await new Promise((resolve, reject) => {
       const stream = cloudinary.uploader.upload_stream(
-        { resource_type: 'raw' },
+        { resource_type: 'raw', type: 'private' },
         (err, result) => {
           if (err) return reject(new AppException(`${err.message}`, 1, 500));
           resolve(result);
@@ -54,36 +55,34 @@ export class CloudinaryStorageService extends LocalStorageService {
   }
 
   public async uploadFile(platform: Platform): Promise<string[]> {
-    const buffer = await super.getBundleBuffer(platform);
+    const buffer = await this.getBundleBuffer(platform);
     const chunks = this.splitFile(buffer);
     const results = await this.pushFile(chunks);
     const urls = [];
     for (const result of results) {
-      if (!result?.secure_url) {
-        throw new AppException('Url is empty', 1, 500);
+      if (!result?.public_id) {
+        throw new AppException('Cloud id is empty', 1, 500);
       }
-      urls.push(result?.secure_url);
+      urls.push(result?.public_id);
     }
     return urls;
   }
 
-  private mergeFile(chunks: Buffer[]) {
-    return Buffer.concat(chunks);
+  public async getSignLinks(ids: string[]): Promise<string[]> {
+    const params = {
+      resource_type: 'raw',
+      type: 'private',
+      expires_at: Math.floor(Date.now() / 1000) + 300,
+    };
+
+    return ids.map((id) => {
+      return cloudinary.utils.private_download_url(id, '', params);
+    });
   }
 
-  private async getFilePart(url: string) {
-    const res = await axios.get<Buffer>(url, {
-      responseType: 'arraybuffer',
-    });
-    return res.data;
-  }
-
-  public async getFile(urls: string[]) {
-    const bundleLinkUrls = urls.map((url) => {
-      return this.getFilePart(url);
-    });
-    const chunks = await Promise.all(bundleLinkUrls);
-    const bundle = await this.mergeFile(chunks);
-    return bundle;
+  protected async getBundleBuffer(platform: Platform): Promise<Buffer> {
+    const filePath = path.join('mobile', 'bundle', 'hbc', platform, 'bundle');
+    const buffer = await readFile(filePath);
+    return buffer;
   }
 }

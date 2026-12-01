@@ -69,7 +69,7 @@ export class AppExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    this.logger.error('Internal server error');
+    this.logger.error(`Internal server error`, exception.stack);
 
     res.status(500).json({
       code: 500,
