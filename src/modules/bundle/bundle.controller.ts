@@ -2,22 +2,21 @@ import {
   Body,
   Controller,
   Get,
-  Param,
   Post,
   Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { AdminAuthGuard } from '../auth/guards/admin-auth.guard';
+import { AppAuthGuard } from '../auth/guards/app-auth.guard';
+import { type AuthRequest } from '../auth/guards/interface/auth-request.interface';
 import { BundleService } from './bundle.service';
-import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateAppRequest } from './dto/app/create-app-request.dto';
+import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
 import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
-import { AdminAuthGuard } from '../auth/guards/admin-auth.guard';
-import { AppAuthGuard } from '../auth/guards/app-auth.guard';
-import { type AuthRequest } from '../auth/guards/interface/auth-request.interface';
 
 @Controller()
 export class BundleController {
@@ -74,6 +73,18 @@ export class BundleController {
   @Post('/bundle/app')
   public createApp(@Body() createAppRequest: CreateAppRequest) {
     return this.bundleService.createApp(createAppRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/app')
+  public getApps() {
+    return this.bundleService.getApps();
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/native-version')
+  public getNativeVersions() {
+    return this.bundleService.getNativeVersions();
   }
 
   @UseGuards(AdminAuthGuard)

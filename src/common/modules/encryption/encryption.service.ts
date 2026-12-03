@@ -5,4 +5,11 @@ export abstract class EncryptionService {
     password: string,
     hashedPassword: string,
   ): Promise<boolean>;
+
+  abstract comparePasswordInCache(
+    password: string,
+    hashedPassword: string,
+  ): Promise<boolean>;
+
+  abstract createPasswordInCache(value: string): Promise<string>;
 }

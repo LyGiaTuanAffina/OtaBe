@@ -849,4 +849,24 @@ export class BundleService {
     });
     return new RestResponse(1, 'Start upload bundle', null);
   }
+
+  public async getApps() {
+    const apps = await this.dataSource.manager.find(App);
+    const restResponse = new RestResponse(1, 'Success', apps);
+    return restResponse;
+  }
+
+  public async getNativeVersions() {
+    const nativeVersions = await this.dataSource.manager.find(NativeVersion, {
+      select: {
+        id: true,
+        appId: true,
+        description: true,
+        version: true,
+        createAt: true,
+      },
+    });
+    const restResponse = new RestResponse(1, 'Success', nativeVersions);
+    return restResponse;
+  }
 }

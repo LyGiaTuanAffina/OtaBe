@@ -23,22 +23,29 @@ export class AuthService {
     private readonly singleRunner: SingleRunner,
   ) {}
 
-  private readonly GET_APP_PASSWORD_KEY =
-    'GET_APP_PASSWORD_KEY:nativeVersionId-';
-  private readonly GET_APP_PASSWORD_PENDING_KEY =
-    'GET_APP_PASSWORD_PENDING_KEY:nativeVersionId-';
+  private readonly GET_NATIVE_VERSION_KEY =
+    'GET_NATIVE_VERSION_KEY:nativeVersionId-';
+  private readonly GET_APP_PASSWORD_PENDING_KEY = (
+    nativeVersionId: string,
+    cacheHashPassword: string,
+  ) => {
+    return `GET_APP_PASSWORD_PENDING_KEY:nativeVersionId-${nativeVersionId}:cacheHashPassword-${cacheHashPassword}`;
+  };
 
   public async appLogin(appLoginRequest: AppLoginRequest) {
     const password = appLoginRequest.getPassword();
     const nativeVersionId = appLoginRequest.getNativeVersionId();
 
+    const cacheHashPassword =
+      await this.encryptionService.createPasswordInCache(password);
+
     let nativeVersion = await this.cacheService.get<NativeVersion>(
-      `${this.GET_APP_PASSWORD_KEY}${nativeVersionId}`,
+      `${this.GET_NATIVE_VERSION_KEY}${nativeVersionId}`,
     );
 
     if (!nativeVersion) {
       await this.singleRunner.run(
-        `${this.GET_APP_PASSWORD_PENDING_KEY}${nativeVersionId}`,
+        this.GET_APP_PASSWORD_PENDING_KEY(nativeVersionId, cacheHashPassword),
         async () => {
           const nativeVersion = await this.dataSource.manager.findOne(
             NativeVersion,
@@ -52,8 +59,20 @@ export class AuthService {
           if (!nativeVersion) {
             throw new AppException('Password or username is incorrect', 2, 400);
           }
-          this.cacheService.set(
-            `${this.GET_APP_PASSWORD_KEY}${nativeVersion.id}`,
+
+          const result = await this.encryptionService.comparePassword(
+            password,
+            nativeVersion.password,
+          );
+
+          if (!result) {
+            throw new AppException('Password or username is incorrect', 2, 400);
+          }
+
+          nativeVersion.password = cacheHashPassword;
+
+          await this.cacheService.set(
+            `${this.GET_NATIVE_VERSION_KEY}${nativeVersion.id}`,
             nativeVersion,
           );
         },
@@ -61,14 +80,14 @@ export class AuthService {
     }
 
     nativeVersion = await this.cacheService.get<NativeVersion>(
-      `${this.GET_APP_PASSWORD_KEY}${nativeVersionId}`,
+      `${this.GET_NATIVE_VERSION_KEY}${nativeVersionId}`,
     );
 
     if (!nativeVersion) {
       throw new AppException('Internal Server Error', 1, 500);
     }
 
-    const result = await this.encryptionService.comparePassword(
+    const result = await this.encryptionService.comparePasswordInCache(
       password,
       nativeVersion.password,
     );

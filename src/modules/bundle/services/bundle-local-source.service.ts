@@ -13,6 +13,8 @@ export class BundleLocalSourceService {
 
   private readonly execAsync = promisify(exec);
 
+  private readonly EXEC_OPTIONS = { maxBuffer: 50 * 1024 * 1024 };
+
   private getRemoveDirCmd() {
     switch (process.platform) {
       case 'win32':
@@ -26,7 +28,7 @@ export class BundleLocalSourceService {
     this.bundleStatusManager.goNextStatus();
     try {
       this.logger.log('Start remove old source');
-      const exec = this.execAsync(this.getRemoveDirCmd());
+      const exec = this.execAsync(this.getRemoveDirCmd(), this.EXEC_OPTIONS);
       exec.child.stdout?.on('data', (chunk) => {
         handle?.(chunk.toString());
       });
@@ -44,7 +46,10 @@ export class BundleLocalSourceService {
   ): Promise<void> {
     this.bundleStatusManager.goNextStatus();
     this.logger.log('Start install package');
-    const exec = this.execAsync('cd mobile/src && npm i --legacy-peer-deps');
+    const exec = this.execAsync(
+      'cd mobile/src && npm i --legacy-peer-deps',
+      this.EXEC_OPTIONS,
+    );
     exec.child.stdout?.on('data', (chunk) => {
       handle?.(chunk.toString());
     });
@@ -62,6 +67,7 @@ export class BundleLocalSourceService {
 
     const exec = this.execAsync(
       `cd mobile/src && npx react-native bundle --platform ${platform} --dev false --entry-file index.js --bundle-output ../bundle/js/${platform}/bundle.js --assets-dest ../bundle/js/${platform}/res --reset-cache`,
+      this.EXEC_OPTIONS,
     );
     exec.child.stdout?.on('data', (chunk) => {
       handle?.(chunk.toString());
@@ -76,7 +82,7 @@ export class BundleLocalSourceService {
   private async checkVersion() {
     const version = execSync(
       `cd mobile/src && node -p "require('react-native/package.json').version"`,
-      { stdio: ['ignore', 'pipe', 'pipe'] },
+      { stdio: ['ignore', 'pipe', 'pipe'], ...this.EXEC_OPTIONS },
     )
       .toString()
       .trim();
@@ -151,7 +157,8 @@ export class BundleLocalSourceService {
     const hermesPath = await this.getHermesPath();
 
     const exec = this.execAsync(
-      `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js -w`,
+      `${hermesPath} -emit-binary -out=mobile/bundle/hbc/${platform}/bundle mobile/bundle/js/${platform}/bundle.js`,
+      this.EXEC_OPTIONS,
     );
 
     exec.child.stdout?.on('data', (chunk) => {
