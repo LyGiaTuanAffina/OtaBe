@@ -1,11 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Server } from 'socket.io';
 import { AuthSocket } from '../../auth/guards/interface/auth-socket.interface';
-import { BundleStatusManager, Status } from '../../bundle/bundle-status-manager';
-import {
-  BundleEvent,
-  BundleEventType,
-} from '../../bundle/dto/event/bundle-event.dto';
+import { BundleStatusManager } from '../../bundle/bundle-status-manager';
+import { BundleEvent } from '../../bundle/dto/event/bundle-event.dto';
+import { EventType } from '../event.type';
 
 @Injectable()
 export class PrivateEventService {
@@ -19,12 +17,16 @@ export class PrivateEventService {
 
   public handleConnect(client: AuthSocket) {
     client.emit(
-      BundleEventType.BUNDLE_STATUS,
+      EventType.CURRENT_STATUS,
       this.bundleStatusManager.getBundleEvents(),
     );
   }
 
-  public sendBundleStatus(bundleEventMap: Partial<Record<Status, BundleEvent[]>>) {
-    this.server?.emit(BundleEventType.BUNDLE_STATUS, bundleEventMap);
+  public sendBundleStatus(bundleEvent: BundleEvent) {
+    this.server?.emit(EventType.NEW_STATUS, bundleEvent);
+  }
+
+  public sendResetStatus() {
+    this.server?.emit(EventType.RESET_STATUS, true);
   }
 }

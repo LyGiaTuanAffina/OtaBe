@@ -31,13 +31,13 @@ import { BaseGetResponse } from './dto/base/base-get-response.dto';
 import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
 import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
+import { DetailBundle } from './dto/bundle/detail-bundle.dto';
 import { DetailNativeVersion } from './dto/bundle/detail-native-version.dto';
 import { GetBundleIdResponse } from './dto/bundle/get-bundle-id-response.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
 import { GetBundleResponse } from './dto/bundle/get-bundle-response.dto';
 import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
-import { DetailBundle } from './dto/bundle/detail-bundle.dto';
-import { BundleEvent, BundleEventType } from './dto/event/bundle-event.dto';
+import { BundleEvent } from './dto/event/bundle-event.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { CreateNativeVersionResponse } from './dto/native-version/create-native-version-response.dto';
 import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
@@ -130,9 +130,7 @@ export class BundleService {
       message,
     );
     this.bundleStatusManager.addBundleEvent(bundleEvent);
-    this.publicEventService.sendBundleStatus({
-      [bundleEvent.getStatus()]: [bundleEvent],
-    });
+    this.publicEventService.sendBundleStatus(bundleEvent);
   }
 
   private async insertBundleFailHistory(reason: string) {

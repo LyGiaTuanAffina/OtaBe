@@ -1,0 +1,5 @@
+export enum EventType {
+  CURRENT_STATUS = 'CURRENT_STATUS',
+  NEW_STATUS = 'NEW_STATUS',
+  RESET_STATUS = 'RESET_STATUS',
+}
