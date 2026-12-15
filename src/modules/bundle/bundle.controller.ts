@@ -12,11 +12,14 @@ import { AppAuthGuard } from '../auth/guards/app-auth.guard';
 import { type AuthRequest } from '../auth/guards/interface/auth-request.interface';
 import { BundleService } from './bundle.service';
 import { CreateAppRequest } from './dto/app/create-app-request.dto';
+import { GetAppsRequest } from './dto/app/get-apps-request.dto';
 import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
 import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
+import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
+import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
 
 @Controller()
 export class BundleController {
@@ -59,6 +62,12 @@ export class BundleController {
     return this.bundleService.getBundleLinks(getBundleRequest, request);
   }
 
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/list')
+  public getBundles(@Query() getBundlesRequest: GetBundlesRequest) {
+    return this.bundleService.getBundles(getBundlesRequest);
+  }
+
   @UseGuards(AppAuthGuard)
   @Get('/bundle/id')
   public getBundleId(@Req() request: AuthRequest) {
@@ -77,14 +86,16 @@ export class BundleController {
 
   @UseGuards(AdminAuthGuard)
   @Get('/bundle/app')
-  public getApps() {
-    return this.bundleService.getApps();
+  public getApps(@Query() getAppsRequest: GetAppsRequest) {
+    return this.bundleService.getApps(getAppsRequest);
   }
 
   @UseGuards(AdminAuthGuard)
   @Get('/bundle/native-version')
-  public getNativeVersions() {
-    return this.bundleService.getNativeVersions();
+  public getNativeVersions(
+    @Query() getNativeVersionsRequest: GetNativeVersionsRequest,
+  ) {
+    return this.bundleService.getNativeVersions(getNativeVersionsRequest);
   }
 
   @UseGuards(AdminAuthGuard)
@@ -104,7 +115,7 @@ export class BundleController {
   }
 
   @UseGuards(AdminAuthGuard)
-  @Get('/bundle/branch')
+  @Get('/bundle/app/branch')
   public getSourceBranchs(@Query('appId') appId: string) {
     return this.bundleService.getSourceBranchs(appId);
   }

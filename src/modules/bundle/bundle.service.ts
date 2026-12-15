@@ -1,5 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import {
+  DataSource,
+  EntityTarget,
+  FindOptionsWhere,
+  Like,
+  ObjectLiteral,
+} from 'typeorm';
 import { Platform } from '../../common/enum/platform.enum';
 import { AppException } from '../../common/exceptions/app-exception';
 import { CacheService } from '../../common/modules/cache/cache.service';
@@ -19,18 +25,26 @@ import { CreateUserQueueService } from '../auth/services/create-user-queue.servi
 import { PublicEventService } from '../event/services/public-event.service';
 import { BundleStatusManager } from './bundle-status-manager';
 import { CreateAppRequest } from './dto/app/create-app-request.dto';
+import { GetAppsRequest } from './dto/app/get-apps-request.dto';
+import { BaseGetRequest } from './dto/base/base-get-request.dto';
+import { BaseGetResponse } from './dto/base/base-get-response.dto';
 import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
 import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
-import { DetailNativeVersion } from './dto/bundle/detail-bundle.dto';
+import { DetailNativeVersion } from './dto/bundle/detail-native-version.dto';
 import { GetBundleIdResponse } from './dto/bundle/get-bundle-id-response.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
 import { GetBundleResponse } from './dto/bundle/get-bundle-response.dto';
+import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
+import { DetailBundle } from './dto/bundle/detail-bundle.dto';
 import { BundleEvent, BundleEventType } from './dto/event/bundle-event.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { CreateNativeVersionResponse } from './dto/native-version/create-native-version-response.dto';
+import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
 import { BundleLocalSourceService } from './services/bundle-local-source.service';
 import { BundleSourceHostingService } from './services/bundle-source-hosting.service';
+
+type WhereType<T> = FindOptionsWhere<T> | FindOptionsWhere<T>[] | undefined;
 
 @Injectable()
 export class BundleService {
@@ -110,11 +124,15 @@ export class BundleService {
     },
   };
 
-  private log(data: string) {
-    this.publicEventService.sendAll(
-      BundleEventType.BUNDLE_STATUS,
-      new BundleEvent(this.bundleStatusManager.getStatus(), data),
+  private log(message: string) {
+    const bundleEvent = new BundleEvent(
+      this.bundleStatusManager.getStatus(),
+      message,
     );
+    this.bundleStatusManager.addBundleEvent(bundleEvent);
+    this.publicEventService.sendBundleStatus({
+      [bundleEvent.getStatus()]: [bundleEvent],
+    });
   }
 
   private async insertBundleFailHistory(reason: string) {
@@ -152,6 +170,7 @@ export class BundleService {
     }
 
     this.bundleStatusManager.goNextStatus();
+    this.log('Validate data');
     setTimeout(async () => {
       try {
         const nativeVersion = await this.dataSource.manager.findOneBy(
@@ -208,6 +227,7 @@ export class BundleService {
           cloneInstallPackageRequest.getPlatform();
 
         this.bundleStatusManager.goNextStatus();
+        this.log('Install success');
 
         this.logger.log('Finish clone and install package');
       } catch (e: any) {
@@ -541,6 +561,7 @@ export class BundleService {
     }
     const getBranchsResponse =
       await this.bundleSourceHostingService.getSourceBranchs(foundApp.repoLink);
+
     return new RestResponse(1, 'Success', getBranchsResponse);
   }
 
@@ -850,23 +871,89 @@ export class BundleService {
     return new RestResponse(1, 'Start upload bundle', null);
   }
 
-  public async getApps() {
-    const apps = await this.dataSource.manager.find(App);
-    const restResponse = new RestResponse(1, 'Success', apps);
+  private async baseGetHandle<T extends ObjectLiteral>(
+    entityTarget: EntityTarget<T>,
+    baseGetRequest: BaseGetRequest,
+    where: WhereType<T>,
+  ) {
+    const from = Number(baseGetRequest.getFrom() ?? 0);
+    const quanity = Number(baseGetRequest.getQuanity() ?? 10);
+
+    const [entities, entitiesQuanity] =
+      await this.dataSource.manager.findAndCount(entityTarget, {
+        skip: from,
+        take: quanity,
+        where: where,
+      });
+
+    const baseGetResponse = new BaseGetResponse(entities, entitiesQuanity);
+
+    return baseGetResponse;
+  }
+
+  public async getApps(getAppsRequest: GetAppsRequest) {
+    const where: WhereType<App> = {};
+
+    const name = getAppsRequest.getName();
+    if (name) {
+      where.name = Like(`%${getAppsRequest.getName()}%`);
+    }
+
+    const baseGetResponse = await this.baseGetHandle(
+      App,
+      getAppsRequest,
+      where,
+    );
+
+    const restResponse = new RestResponse(1, 'Success', baseGetResponse);
     return restResponse;
   }
 
-  public async getNativeVersions() {
-    const nativeVersions = await this.dataSource.manager.find(NativeVersion, {
-      select: {
-        id: true,
-        appId: true,
-        description: true,
-        version: true,
-        createAt: true,
-      },
-    });
-    const restResponse = new RestResponse(1, 'Success', nativeVersions);
+  public async getNativeVersions(
+    getNativeVersionsRequest: GetNativeVersionsRequest,
+  ) {
+    const where: WhereType<NativeVersion> = {};
+    const appId = getNativeVersionsRequest.getAppId();
+
+    if (!appId) {
+      throw new AppException('App id is required', 2, 400);
+    }
+
+    where.appId = appId;
+
+    const version = getNativeVersionsRequest.getVersion();
+    if (version) {
+      where.version = Like(`%${getNativeVersionsRequest.getVersion()}%`);
+    }
+
+    const baseGetResponse = await this.baseGetHandle(
+      NativeVersion,
+      getNativeVersionsRequest,
+      where,
+    );
+    const restResponse = new RestResponse(1, 'Success', baseGetResponse);
     return restResponse;
+  }
+
+  public async getBundles(getBundlesRequest: GetBundlesRequest) {
+    const from = Number(getBundlesRequest.getFrom() ?? 0);
+    const quanity = Number(getBundlesRequest.getQuanity() ?? 10);
+
+    const bundles = (await this.dataSource.manager
+      .createQueryBuilder(Bundle, 'bundle')
+      .leftJoinAndMapMany(
+        'bundle.bundleLink',
+        BundleLink,
+        'bundleLink',
+        'bundleLink.bundleId = bundle.id',
+      )
+      .where('nativeVersion.id = :nativeVersionId', {})
+      .offset(from)
+      .limit(quanity)
+      .getMany()) as DetailBundle[];
+
+    const bundleQuanity = await this.dataSource.manager.count(Bundle);
+    const baseGetResponse = new BaseGetResponse(bundles, bundleQuanity);
+    return new RestResponse(1, 'Success', baseGetResponse);
   }
 }

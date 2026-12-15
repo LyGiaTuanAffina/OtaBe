@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { AppException } from '../../common/exceptions/app-exception';
 import { Platform } from '../../common/enum/platform.enum';
+import { BundleEvent } from './dto/event/bundle-event.dto';
 
-enum Status {
+export enum Status {
   AVAILABLE = 'AVAILABLE',
   VALIDATING_DATA = 'VALIDATING_DATA',
   CLEARING = 'CLEARING',
@@ -36,9 +37,35 @@ class CurrentSourceInfo {
 
 @Injectable()
 export class BundleStatusManager {
+  private bundleEventMap: Partial<Record<Status, BundleEvent[]>> = {
+    [Status.AVAILABLE]: [
+      new BundleEvent(Status.AVAILABLE, 'System is available'),
+    ],
+  };
+
   private status: Status = Status.AVAILABLE;
   public getStatus() {
     return this.status;
+  }
+
+  public addBundleEvent(bundleEvent: BundleEvent) {
+    let bundleEvents = this.bundleEventMap[bundleEvent.getStatus()];
+    if (!bundleEvents) {
+      bundleEvents = [];
+      this.bundleEventMap[bundleEvent.getStatus()] = bundleEvents;
+    }
+    bundleEvents.push(bundleEvent);
+  }
+
+  private clearBundleEvents() {
+    this.bundleEventMap = {};
+    this.bundleEventMap.AVAILABLE = [
+      new BundleEvent(Status.AVAILABLE, 'System is available'),
+    ];
+  }
+
+  public getBundleEvents() {
+    return { ...this.bundleEventMap };
   }
 
   private readonly statusMap = new Map();
@@ -108,6 +135,7 @@ export class BundleStatusManager {
     if (!resetStatus) {
       throw new AppException('Cannot reset', 2, 400);
     }
+    this.clearBundleEvents();
     this.status = Status.AVAILABLE;
   }
 

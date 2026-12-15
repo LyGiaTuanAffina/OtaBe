@@ -1,8 +1,6 @@
 import { Bundle } from '../../../../entities/Bundle';
-import { NativeVersion } from '../../../../entities/NativeVersion';
-import { TargetBundle } from '../../../../entities/TargetBundle';
+import { BundleLink } from '../../../../entities/BundleLink';
 
-export class DetailNativeVersion extends NativeVersion {
-  public targetBundles!: TargetBundle[];
-  public bundles!: Bundle[];
+export class DetailBundle extends Bundle {
+  bundleLinks!: BundleLink[];
 }

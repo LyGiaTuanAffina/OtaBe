@@ -1,18 +1,15 @@
 import {
   OnGatewayConnection,
-  OnGatewayDisconnect,
   OnGatewayInit,
-  WebSocketGateway,
+  WebSocketGateway
 } from '@nestjs/websockets';
-import { Server, Socket } from 'socket.io';
+import { ExtendedError, Server, Socket } from 'socket.io';
 import { AdminAuthGuard } from '../auth/guards/admin-auth.guard';
 import { AuthSocket } from '../auth/guards/interface/auth-socket.interface';
 import { PrivateEventService } from './services/private-event.service';
 
 @WebSocketGateway()
-export class EventGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
-{
+export class EventGateway implements OnGatewayConnection, OnGatewayInit {
   constructor(
     private readonly privateEventService: PrivateEventService,
     private readonly adminAuthGuard: AdminAuthGuard,
@@ -20,17 +17,14 @@ export class EventGateway
 
   public afterInit(server: Server) {
     this.privateEventService.setServer(server);
-    const _afterInit = this.adminAuthGuard.wsAuthenticate.bind(
-      this.adminAuthGuard,
+    server.use(
+      (socket: Socket, next: (err?: ExtendedError | undefined) => void) => {
+        this.adminAuthGuard.wsAuthenticate(socket, next);
+      },
     );
-    server.use(_afterInit);
   }
 
-  public handleConnection(client: Socket) {
-    this.privateEventService.handleConnect(client as AuthSocket);
-  }
-
-  public handleDisconnect(client: Socket) {
-    this.privateEventService.handleDisconnect(client as AuthSocket);
+  public handleConnection(client: AuthSocket) {
+    this.privateEventService.handleConnect(client);
   }
 }

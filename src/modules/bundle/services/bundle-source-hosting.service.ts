@@ -37,6 +37,7 @@ export class BundleSourceHostingService {
       ]);
 
       const { latest } = await simpleGit('mobile/src').log({ maxCount: 1 });
+      this.git.outputHandler(() => {});
       const commitMessage = latest?.message;
       return commitMessage ?? '';
     } catch (e: any) {

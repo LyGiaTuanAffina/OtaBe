@@ -1,3 +1,4 @@
+import { Status } from '../../bundle-status-manager';
 
 export enum BundleEventType {
   BUNDLE_STATUS = 'BUNDLE_STATUS',
@@ -5,8 +6,8 @@ export enum BundleEventType {
 
 export class BundleEvent {
   constructor(
-    private readonly status: string,
-    private readonly data: string,
+    private readonly status: Status,
+    private readonly message: string,
   ) {}
 
   public getStatus() {
@@ -14,6 +15,6 @@ export class BundleEvent {
   }
 
   public getData() {
-    return this.data;
+    return this.message;
   }
 }
