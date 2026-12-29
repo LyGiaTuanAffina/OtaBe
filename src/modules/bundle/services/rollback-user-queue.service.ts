@@ -1,27 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, In } from 'typeorm';
-import { Platform } from '../../../common/enum/platform.enum';
 import { Bundle } from '../../../entities/Bundle';
 import { Rollback } from '../../../entities/Rollback';
-import { TargetBundle } from '../../../entities/TargetBundle';
 import { User } from '../../../entities/User';
 import { UserTargetBundleService } from './user-target-bundle.service';
 
 export interface RollbackUserItem {
   deviceId: string;
-  nativeVersionId: string;
-  platform: Platform;
   errorBundleId: string;
 }
 
 interface QueueItem extends RollbackUserItem {
   retry: number;
-}
-
-interface UpdateGroup {
-  userIds: string[];
-  oldTargetBundleId: string | null;
-  newTargetBundleId: string;
 }
 
 @Injectable()
@@ -100,23 +90,13 @@ export class RollbackUserQueueService {
     }
   }
 
-  // Trả về các item chưa có user trong db để giữ lại
+  // Tra bảng Rollback rồi cập nhật User.targetBundleId. Trả về các item chưa có
+  // user trong db để giữ lại
   private async rollbackUsers(items: QueueItem[]): Promise<QueueItem[]> {
     const manager = this.dataSource.manager;
-    const users = await manager.find(User, {
-      select: { id: true, deviceId: true, targetBundleId: true },
-      where: { deviceId: In([...new Set(items.map((i) => i.deviceId))]) },
-    });
-    const userMap = new Map(users.map((user) => [user.deviceId, user]));
-    const foundItems = items.filter((item) => userMap.has(item.deviceId));
-    const missingItems = items.filter((item) => !userMap.has(item.deviceId));
-
-    if (!foundItems.length) {
-      return missingItems;
-    }
 
     const rollbacks = await manager.findBy(Rollback, {
-      currentBundleId: In([...new Set(foundItems.map((i) => i.errorBundleId))]),
+      currentBundleId: In([...new Set(items.map((i) => i.errorBundleId))]),
     });
     const rollbackMap = new Map(
       rollbacks.map((rollback) => [
@@ -125,81 +105,46 @@ export class RollbackUserQueueService {
       ]),
     );
 
-    const targetBundles = await manager.findBy(TargetBundle, {
-      nativeVersionId: In([
-        ...new Set(foundItems.map((i) => i.nativeVersionId)),
-      ]),
-    });
-
-    const bundleIds = new Set(rollbackMap.values());
-    users.forEach((user) => {
-      if (user.targetBundleId) {
-        bundleIds.add(user.targetBundleId);
-      }
-    });
-    const bundles = await manager.findBy(Bundle, { id: In([...bundleIds]) });
-    const bundleMap = new Map(bundles.map((bundle) => [bundle.id, bundle]));
-
-    // Bundle phải đúng native version và platform của máy
-    const getValidBundleId = (
-      bundleId: string | null | undefined,
-      item: QueueItem,
-    ) => {
-      const bundle = bundleId ? bundleMap.get(bundleId) : undefined;
-      return bundle?.nativeVersionId === item.nativeVersionId &&
-        bundle.platform === item.platform
-        ? bundle.id
-        : null;
-    };
-
-    const groupMap = new Map<string, UpdateGroup>();
-    for (const item of foundItems) {
-      const user = userMap.get(item.deviceId)!;
-      const usingBundleId =
-        getValidBundleId(user.targetBundleId, item) ??
-        targetBundles.find(
-          (target) =>
-            target.nativeVersionId === item.nativeVersionId &&
-            target.platform === item.platform,
-        )?.bundleId;
-
-      // Báo lỗi trễ của bundle cũ thì không đổi nữa
-      if (usingBundleId !== item.errorBundleId) {
-        continue;
-      }
-
-      const newTargetBundleId = getValidBundleId(
-        rollbackMap.get(item.errorBundleId),
-        item,
-      );
-      if (!newTargetBundleId) {
-        this.logger.warn(
-          `No bundle to rollback, userId: ${user.id}, bundleId: ${item.errorBundleId}`,
-        );
-        continue;
-      }
-
-      const key = `${user.targetBundleId}:${newTargetBundleId}`;
-      const group = groupMap.get(key) ?? {
-        userIds: [],
-        oldTargetBundleId: user.targetBundleId,
-        newTargetBundleId,
-      };
-      group.userIds.push(user.id);
-      groupMap.set(key, group);
+    // Bundle lỗi chưa có rollback thì bỏ qua
+    const rollbackItems = items.filter((i) => rollbackMap.has(i.errorBundleId));
+    if (!rollbackItems.length) {
+      return [];
     }
 
-    for (const group of groupMap.values()) {
-      // Chỉ đổi khi targetBundleId chưa bị nơi khác thay đổi
+    const users = await manager.find(User, {
+      select: { id: true, deviceId: true },
+      where: {
+        deviceId: In([...new Set(rollbackItems.map((i) => i.deviceId))]),
+      },
+    });
+    const userIdMap = new Map(users.map((user) => [user.deviceId, user.id]));
+
+    // Một máy báo nhiều bundle trong cùng đợt thì lấy báo lỗi sau cùng
+    const targetMap = new Map<string, string>();
+    const missingItems: QueueItem[] = [];
+    for (const item of rollbackItems) {
+      const userId = userIdMap.get(item.deviceId);
+      if (userId) {
+        targetMap.set(userId, rollbackMap.get(item.errorBundleId)!);
+      } else {
+        missingItems.push(item);
+      }
+    }
+
+    // Các máy về cùng một bundle thì cập nhật chung một lần
+    const bundles = await manager.findBy(Bundle, {
+      id: In([...new Set(targetMap.values())]),
+    });
+    for (const bundle of bundles) {
+      const userIds = [...targetMap.keys()].filter(
+        (userId) => targetMap.get(userId) === bundle.id,
+      );
       const quantity =
         await this.userTargetBundleService.updateUserTargetBundles(
-          group.userIds,
-          bundleMap.get(group.newTargetBundleId)!,
-          group.oldTargetBundleId,
+          userIds,
+          bundle,
         );
-      this.logger.log(
-        `Rollback ${quantity} users to bundle ${group.newTargetBundleId}`,
-      );
+      this.logger.log(`Rollback ${quantity} users to bundle ${bundle.id}`);
     }
 
     return missingItems;

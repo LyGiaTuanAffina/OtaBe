@@ -40,8 +40,6 @@ export class CreateErrorReportHandler {
 
     this.rollbackUserQueueService.push({
       deviceId,
-      nativeVersionId,
-      platform,
       errorBundleId: bundleId,
     });
 

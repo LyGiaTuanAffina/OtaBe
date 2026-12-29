@@ -48,24 +48,17 @@ export class UserTargetBundleService implements OnModuleInit {
     return result;
   }
 
-  // Truyền oldTargetBundleId thì chỉ đổi những user vẫn đang giữ giá trị đó,
-  // không truyền thì luôn đổi. Trả về số user đã đổi
+  // Trả về số user đã đổi
   public updateUserTargetBundles(
     userIds: string[],
     newTargetBundle: UserTargetBundle,
-    oldTargetBundleId?: string | null,
   ): Promise<number> {
     return this.runInOrder(async () => {
       const result = await this.dataSource.manager
         .createQueryBuilder()
         .update(User)
         .set({ targetBundleId: newTargetBundle.id, updateAt: new Date() })
-        .where({
-          id: In(userIds),
-          ...(oldTargetBundleId !== undefined && {
-            targetBundleId: oldTargetBundleId ?? IsNull(),
-          }),
-        })
+        .where({ id: In(userIds) })
         .returning(['deviceId'])
         .execute();
 
