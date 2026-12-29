@@ -18,6 +18,7 @@ export class BundleSourceHostingService {
   ): Promise<string> {
     try {
       this.bundleStatusManager.goNextStatus();
+      handle?.('Start clone new source');
       this.logger.log('Start clone new source');
 
       this.git.outputHandler((_, stdout, stderr) => {

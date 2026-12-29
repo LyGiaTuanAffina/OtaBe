@@ -6,8 +6,8 @@ export class BundleErrorReport {
   @PrimaryGeneratedColumn({ type: "bigint", name: "id" })
   id!: string;
 
-  @Column("bigint", { name: "userId" })
-  userId!: string;
+  @Column("text", { name: "deviceId" })
+  deviceId!: string;
 
   @Column("bigint", { name: "bundleId" })
   bundleId!: string;

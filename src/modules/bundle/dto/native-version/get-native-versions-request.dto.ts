@@ -1,4 +1,5 @@
 import { IsOptional, IsString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
 import { BaseGetRequest } from '../base/base-get-request.dto';
 
 export class GetNativeVersionsRequest extends BaseGetRequest {
@@ -6,7 +7,7 @@ export class GetNativeVersionsRequest extends BaseGetRequest {
   @IsOptional()
   private readonly version?: string;
 
-  @IsString()
+  @IsId()
   private readonly appId: string;
 
   constructor(from: string, limit: string, appId: string, version?: string) {

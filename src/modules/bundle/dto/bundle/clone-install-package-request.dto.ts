@@ -1,8 +1,9 @@
 import { IsEnum, IsString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
 import { Platform } from '../../../../common/enum/platform.enum';
 
 export class CloneInstallPackageRequest {
-  @IsString()
+  @IsId()
   private nativeVersionId: string;
 
   @IsString()

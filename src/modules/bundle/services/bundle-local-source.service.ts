@@ -26,6 +26,7 @@ export class BundleLocalSourceService {
 
   public async clearOldSource(handle?: (data: string) => void): Promise<void> {
     this.bundleStatusManager.goNextStatus();
+    handle?.('Start remove old source');
     try {
       this.logger.log('Start remove old source');
       const exec = this.execAsync(this.getRemoveDirCmd(), this.EXEC_OPTIONS);
@@ -45,6 +46,7 @@ export class BundleLocalSourceService {
     handle?: (data: string) => void,
   ): Promise<void> {
     this.bundleStatusManager.goNextStatus();
+    handle?.('Start install package');
     this.logger.log('Start install package');
     const exec = this.execAsync(
       'cd mobile/src && npm i --legacy-peer-deps',
@@ -187,10 +189,12 @@ export class BundleLocalSourceService {
     handle?: (data: string) => void,
   ) {
     this.bundleStatusManager.goNextStatus();
+    handle?.('Start build bundle');
     await this.insertEnv(env);
     await this.buildJsBundle(platform, handle);
     await this.buildHbcBundle(platform, handle);
     this.bundleStatusManager.goNextStatus();
+    handle?.('Build bundle success');
   }
 
   public async pushLocalStorage() {}

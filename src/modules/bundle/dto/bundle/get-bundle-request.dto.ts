@@ -1,7 +1,7 @@
-import { IsNumberString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
 
 export class GetBundleRequest {
-  @IsNumberString()
+  @IsId()
   private readonly bundleId: string;
 
   constructor(bundleId: string) {

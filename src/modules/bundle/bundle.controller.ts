@@ -13,10 +13,14 @@ import { type AuthRequest } from '../auth/guards/interface/auth-request.interfac
 import { BundleService } from './bundle.service';
 import { CreateAppRequest } from './dto/app/create-app-request.dto';
 import { GetAppsRequest } from './dto/app/get-apps-request.dto';
+import { GetBranchsRequest } from './dto/app/get-branchs-request.dto';
 import { CloneInstallPackageRequest } from './dto/bundle/clone-install-package-request.dto';
 import { CreateBundleRequest } from './dto/bundle/create-bundle-request.dto';
+import { CreateErrorReportRequest } from './dto/bundle/create-error-report-request.dto';
+import { CreateRollbackRequest } from './dto/bundle/create-rollback-request.dto';
 import { CreateTargetBundleRequest } from './dto/bundle/create-target-bundle-request.dto';
 import { GetBundleRequest } from './dto/bundle/get-bundle-request.dto';
+import { SetUserTargetRequest } from './dto/bundle/set-user-target-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
 import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
@@ -75,8 +79,16 @@ export class BundleController {
   }
 
   @UseGuards(AppAuthGuard)
-  @Get('/bundle/report-error')
-  public createNewReport() {}
+  @Post('/bundle/report-error')
+  public createErrorReport(
+    @Body() createErrorReportRequest: CreateErrorReportRequest,
+    @Req() request: AuthRequest,
+  ) {
+    return this.bundleService.createErrorReport(
+      createErrorReportRequest,
+      request,
+    );
+  }
 
   @UseGuards(AdminAuthGuard)
   @Post('/bundle/app')
@@ -115,9 +127,27 @@ export class BundleController {
   }
 
   @UseGuards(AdminAuthGuard)
+  @Post('/bundle/rollback')
+  public createRollback(@Body() createRollbackRequest: CreateRollbackRequest) {
+    return this.bundleService.createRollback(createRollbackRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/user-target')
+  public setUserTarget(@Body() setUserTargetRequest: SetUserTargetRequest) {
+    return this.bundleService.setUserTarget(setUserTargetRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Post('/bundle/user-target/clear')
+  public clearUserTarget() {
+    return this.bundleService.clearUserTarget();
+  }
+
+  @UseGuards(AdminAuthGuard)
   @Get('/bundle/app/branch')
-  public getSourceBranchs(@Query('appId') appId: string) {
-    return this.bundleService.getSourceBranchs(appId);
+  public getSourceBranchs(@Query() getBranchsRequest: GetBranchsRequest) {
+    return this.bundleService.getSourceBranchs(getBranchsRequest);
   }
 
   @UseGuards(AdminAuthGuard)

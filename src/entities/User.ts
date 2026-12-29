@@ -22,6 +22,9 @@ export class User {
   @Column("bigint", { name: "bundleId", nullable: true })
   bundleId!: string | null;
 
+  @Column("bigint", { name: "targetBundleId", nullable: true })
+  targetBundleId!: string | null;
+
   @Column("timestamp with time zone", { name: "createAt" })
   createAt!: Date;
 

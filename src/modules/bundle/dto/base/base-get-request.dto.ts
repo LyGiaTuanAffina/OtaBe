@@ -1,12 +1,16 @@
-import { IsNumberString, ValidateIf } from 'class-validator';
+import { Matches, ValidateIf } from 'class-validator';
 
 export abstract class BaseGetRequest {
   @ValidateIf((_, value) => value !== undefined)
-  @IsNumberString()
+  @Matches(/^\d{1,15}$/, {
+    message: 'from must be a non-negative integer',
+  })
   private readonly from?: string;
 
   @ValidateIf((_, value) => value !== undefined)
-  @IsNumberString()
+  @Matches(/^([1-9]\d?|100)$/, {
+    message: 'quanity must be an integer from 1 to 100',
+  })
   private readonly quanity?: string;
 
   constructor(from?: string, quanity?: string) {

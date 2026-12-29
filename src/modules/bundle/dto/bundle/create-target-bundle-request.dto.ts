@@ -1,10 +1,10 @@
-import { IsString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
 
 export class CreateTargetBundleRequest {
-  @IsString()
+  @IsId()
   private readonly nativeVersionId: string;
 
-  @IsString()
+  @IsId()
   private readonly bundleId: string;
 
   constructor(nativeVersionId: string, bundleId: string) {

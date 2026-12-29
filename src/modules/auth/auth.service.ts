@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { RESPONSE } from '../../common/constants/response.constant';
 import { AppException } from '../../common/exceptions/app-exception';
 import { CacheService } from '../../common/modules/cache/cache.service';
 import { EncryptionService } from '../../common/modules/encryption/encryption.service';
@@ -106,7 +107,11 @@ export class AuthService {
 
     const accessToken = await this.authTokenService.generateToken(tokenPayload);
     const loginResponse = new LoginResponse(accessToken);
-    const response = new RestResponse(1, 'Success', loginResponse);
+    const response = new RestResponse(
+      RESPONSE.COMMON.SUCCESS.code,
+      RESPONSE.COMMON.SUCCESS.message,
+      loginResponse,
+    );
 
     return response;
   }
@@ -142,7 +147,11 @@ export class AuthService {
 
     const token = await this.authTokenService.generateToken(tokenPayload);
     const loginResponse = new LoginResponse(token);
-    const response = new RestResponse(1, 'Success', loginResponse);
+    const response = new RestResponse(
+      RESPONSE.COMMON.SUCCESS.code,
+      RESPONSE.COMMON.SUCCESS.message,
+      loginResponse,
+    );
 
     return response;
   }

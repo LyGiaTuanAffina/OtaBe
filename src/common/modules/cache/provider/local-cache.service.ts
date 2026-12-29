@@ -22,4 +22,12 @@ export class LocalCacheService extends CacheService {
   async delete(key: string): Promise<void> {
     this.dataMap.delete(key);
   }
+
+  async deleteByPrefix(prefix: string): Promise<void> {
+    for (const key of this.dataMap.keys()) {
+      if (key.startsWith(prefix)) {
+        this.dataMap.delete(key);
+      }
+    }
+  }
 }

@@ -1,4 +1,5 @@
 import { IsOptional, IsString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
 
 export class CreateNativeVersionRequest {
   @IsString()
@@ -8,7 +9,7 @@ export class CreateNativeVersionRequest {
   @IsOptional()
   private description?: string;
 
-  @IsString()
+  @IsId()
   private appId: string;
 
   @IsString()
