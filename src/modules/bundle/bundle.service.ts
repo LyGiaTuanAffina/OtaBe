@@ -23,7 +23,7 @@ import { User } from '../../entities/User';
 import { AuthRequest } from '../auth/guards/interface/auth-request.interface';
 import { CreateUserQueueService } from '../auth/services/create-user-queue.service';
 import { PublicEventService } from '../event/services/public-event.service';
-import { BundleStatusManager } from './bundle-status-manager';
+import { BundleStatusManager, Status } from './bundle-status-manager';
 import { CreateAppRequest } from './dto/app/create-app-request.dto';
 import { GetAppsRequest } from './dto/app/get-apps-request.dto';
 import { BaseGetRequest } from './dto/base/base-get-request.dto';
