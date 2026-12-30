@@ -10,6 +10,10 @@ export class GetBundlesRequest extends BaseGetRequest {
 
   @IsId()
   @IsOptional()
+  private readonly appId?: string;
+
+  @IsId()
+  @IsOptional()
   private readonly nativeVersionId?: string;
 
   @IsEnum(Platform)
@@ -22,15 +26,21 @@ export class GetBundlesRequest extends BaseGetRequest {
     quanity?: string,
     nativeVersionId?: string,
     platform?: Platform,
+    appId?: string,
   ) {
     super(from, quanity);
     this.version = version;
     this.nativeVersionId = nativeVersionId;
     this.platform = platform;
+    this.appId = appId;
   }
 
   public getVersion() {
     return this.version;
+  }
+
+  public getAppId() {
+    return this.appId;
   }
 
   public getNativeVersionId() {
