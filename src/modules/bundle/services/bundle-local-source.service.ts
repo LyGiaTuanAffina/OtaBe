@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { exec, execSync } from 'child_process';
+import { zipSync } from 'fflate';
 import fs from 'fs/promises';
+import path from 'path';
 import { promisify } from 'util';
 import { Platform } from '../../../common/enum/platform.enum';
 import { BundleStatusManager } from '../bundle-status-manager';
@@ -76,6 +78,8 @@ export class BundleLocalSourceService implements OnModuleInit {
     handle?: (data: string) => void,
   ): Promise<void> {
     this.logger.log('Start build js bundle');
+    // Xoá ảnh của lần build trước, có thể là của app khác
+    await fs.rm(this.getAssetDir(platform), { recursive: true, force: true });
 
     const exec = this.execAsync(
       `cd mobile/src && npx react-native bundle --platform ${platform} --dev false --entry-file index.js --bundle-output ../bundle/js/${platform}/bundle.js --assets-dest ../bundle/js/${platform}/res --reset-cache`,
@@ -184,6 +188,40 @@ export class BundleLocalSourceService implements OnModuleInit {
     await exec;
   }
 
+  private getAssetDir(platform: Platform) {
+    return path.join('mobile', 'bundle', 'js', platform, 'res');
+  }
+
+  // Nén bundle và ảnh thành 1 file zip, ghi đè lên file bundle sẽ được upload.
+  // Ảnh phải nằm cạnh bundle vì React Native tìm ảnh ở đó
+  private async packAssets(
+    platform: Platform,
+    handle?: (data: string) => void,
+  ): Promise<void> {
+    const bundlePath = path.join('mobile', 'bundle', 'hbc', platform, 'bundle');
+    const files: Record<string, Uint8Array> = {
+      bundle: await fs.readFile(bundlePath),
+    };
+
+    // Không có thư mục này khi app không dùng ảnh nào
+    const assetDir = this.getAssetDir(platform);
+    await fs.mkdir(assetDir, { recursive: true });
+    const entries = await fs.readdir(assetDir, {
+      recursive: true,
+      withFileTypes: true,
+    });
+    for (const entry of entries.filter((item) => item.isFile())) {
+      const filePath = path.join(entry.parentPath, entry.name);
+      const name = path.relative(assetDir, filePath).split(path.sep).join('/');
+      files[name] = await fs.readFile(filePath);
+    }
+
+    await fs.writeFile(bundlePath, zipSync(files));
+    const message = `Packed bundle with ${Object.keys(files).length - 1} asset files`;
+    this.logger.log(message);
+    handle?.(message);
+  }
+
   private async insertEnv(env: Record<string, string>): Promise<void> {
     this.logger.log('Start insert .env file');
     let envContent = '';
@@ -203,6 +241,7 @@ export class BundleLocalSourceService implements OnModuleInit {
     await this.insertEnv(env);
     await this.buildJsBundle(platform, handle);
     await this.buildHbcBundle(platform, handle);
+    await this.packAssets(platform, handle);
     this.bundleStatusManager.goNextStatus();
     handle?.('Build bundle success');
   }
