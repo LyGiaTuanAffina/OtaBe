@@ -4,6 +4,7 @@ import { RESPONSE } from '../../../common/constants/response.constant';
 import { RestResponse } from '../../../common/rest-response';
 import { Bundle } from '../../../entities/Bundle';
 import { BundleLink } from '../../../entities/BundleLink';
+import { Rollback } from '../../../entities/Rollback';
 import { TargetBundle } from '../../../entities/TargetBundle';
 import { BaseGetResponse } from '../dto/base/base-get-response.dto';
 import { DetailBundle } from '../dto/bundle/detail-bundle.dto';
@@ -55,9 +56,27 @@ export class GetBundlesHandler {
     const targetBundleIds = new Set(
       targetBundles.map((targetBundle) => targetBundle.bundleId),
     );
+
+    const rollbacks = await this.dataSource.manager.findBy(Rollback, {
+      currentBundleId: In(bundles.map((bundle) => bundle.id)),
+    });
+    const rollbackBundles = await this.dataSource.manager.findBy(Bundle, {
+      id: In(rollbacks.map((rollback) => rollback.targetBundleId)),
+    });
+    const rollbackBundleById = new Map(
+      rollbackBundles.map(({ id, version }) => [id, { id, version }]),
+    );
+    const rollbackByBundleId = new Map(
+      rollbacks.map((rollback) => [
+        rollback.currentBundleId,
+        rollbackBundleById.get(rollback.targetBundleId) ?? null,
+      ]),
+    );
+
     const detailBundles = bundles as DetailBundle[];
     for (const bundle of detailBundles) {
       bundle.isTarget = targetBundleIds.has(bundle.id);
+      bundle.rollbackBundle = rollbackByBundleId.get(bundle.id) ?? null;
     }
 
     const baseGetResponse = new BaseGetResponse(
