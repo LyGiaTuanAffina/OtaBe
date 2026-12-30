@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { IsId } from '../../../../common/decorators/is-id.decorator';
 
 export class CreateErrorReportRequest {
@@ -7,6 +7,8 @@ export class CreateErrorReportRequest {
 
   @IsString()
   @IsNotEmpty()
+  // App cắt còn 4000 ký tự trước khi gửi, xem MAX_MESSAGE_LENGTH trong OtaService.kt
+  @MaxLength(4000)
   private readonly message: string;
 
   constructor(bundleId: string, message: string) {
