@@ -24,6 +24,7 @@ import { SetUserTargetRequest } from './dto/bundle/set-user-target-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
 import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
+import { GetErrorReportsRequest } from './dto/error-report/get-error-reports-request.dto';
 import { GetUsersRequest } from './dto/user/get-users-request.dto';
 
 @Controller()
@@ -34,12 +35,6 @@ export class BundleController {
   @Post('/bundle/build')
   public build(@Body() createBundleRequest: CreateBundleRequest) {
     return this.bundleService.buildBundleAndUpload(createBundleRequest);
-  }
-
-  @UseGuards(AdminAuthGuard)
-  @Get('/bundle/status')
-  public getBundleStatus() {
-    return this.bundleService.getSourceStatus();
   }
 
   @UseGuards(AdminAuthGuard)
@@ -137,6 +132,14 @@ export class BundleController {
   @Get('/bundle/user')
   public getUsers(@Query() getUsersRequest: GetUsersRequest) {
     return this.bundleService.getUsers(getUsersRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/error-report')
+  public getErrorReports(
+    @Query() getErrorReportsRequest: GetErrorReportsRequest,
+  ) {
+    return this.bundleService.getErrorReports(getErrorReportsRequest);
   }
 
   @UseGuards(AdminAuthGuard)

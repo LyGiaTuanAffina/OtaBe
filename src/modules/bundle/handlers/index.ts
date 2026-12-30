@@ -1,5 +1,4 @@
 import { CloneAndInstallPackageHandler } from './clone-and-install-package.handler';
-import { GetSourceStatusHandler } from './get-source-status.handler';
 import { BuildBundleAndUploadHandler } from './build-bundle-and-upload.handler';
 import { RollbackSourceStatusHandler } from './rollback-source-status.handler';
 import { CreateAppHandler } from './create-app.handler';
@@ -17,10 +16,10 @@ import { GetBundlesHandler } from './get-bundles.handler';
 import { ClearUserTargetHandler } from './clear-user-target.handler';
 import { SetUserTargetHandler } from './set-user-target.handler';
 import { GetUsersHandler } from './get-users.handler';
+import { GetErrorReportsHandler } from './get-error-reports.handler';
 
 export const BUNDLE_HANDLERS = [
   CloneAndInstallPackageHandler,
-  GetSourceStatusHandler,
   BuildBundleAndUploadHandler,
   RollbackSourceStatusHandler,
   CreateAppHandler,
@@ -38,4 +37,5 @@ export const BUNDLE_HANDLERS = [
   ClearUserTargetHandler,
   SetUserTargetHandler,
   GetUsersHandler,
+  GetErrorReportsHandler,
 ];

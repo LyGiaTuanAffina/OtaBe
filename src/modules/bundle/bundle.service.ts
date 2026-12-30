@@ -14,7 +14,6 @@ import { SetUserTargetRequest } from './dto/bundle/set-user-target-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
 import { CloneAndInstallPackageHandler } from './handlers/clone-and-install-package.handler';
-import { GetSourceStatusHandler } from './handlers/get-source-status.handler';
 import { BuildBundleAndUploadHandler } from './handlers/build-bundle-and-upload.handler';
 import { RollbackSourceStatusHandler } from './handlers/rollback-source-status.handler';
 import { CreateAppHandler } from './handlers/create-app.handler';
@@ -32,6 +31,8 @@ import { GetBundlesHandler } from './handlers/get-bundles.handler';
 import { ClearUserTargetHandler } from './handlers/clear-user-target.handler';
 import { SetUserTargetHandler } from './handlers/set-user-target.handler';
 import { GetUsersHandler } from './handlers/get-users.handler';
+import { GetErrorReportsHandler } from './handlers/get-error-reports.handler';
+import { GetErrorReportsRequest } from './dto/error-report/get-error-reports-request.dto';
 import { GetUsersRequest } from './dto/user/get-users-request.dto';
 
 // Mỗi hàm chỉ gọi sang handler tương ứng trong thư mục handlers
@@ -39,7 +40,6 @@ import { GetUsersRequest } from './dto/user/get-users-request.dto';
 export class BundleService {
   constructor(
     private readonly cloneAndInstallPackageHandler: CloneAndInstallPackageHandler,
-    private readonly getSourceStatusHandler: GetSourceStatusHandler,
     private readonly buildBundleAndUploadHandler: BuildBundleAndUploadHandler,
     private readonly rollbackSourceStatusHandler: RollbackSourceStatusHandler,
     private readonly createAppHandler: CreateAppHandler,
@@ -55,6 +55,7 @@ export class BundleService {
     private readonly getNativeVersionsHandler: GetNativeVersionsHandler,
     private readonly getBundlesHandler: GetBundlesHandler,
     private readonly clearUserTargetHandler: ClearUserTargetHandler,
+    private readonly getErrorReportsHandler: GetErrorReportsHandler,
     private readonly setUserTargetHandler: SetUserTargetHandler,
     private readonly getUsersHandler: GetUsersHandler,
   ) {}
@@ -65,10 +66,6 @@ export class BundleService {
     return this.cloneAndInstallPackageHandler.handle(
       cloneInstallPackageRequest,
     );
-  }
-
-  public getSourceStatus() {
-    return this.getSourceStatusHandler.handle();
   }
 
   public buildBundleAndUpload(createBundleRequest: CreateBundleRequest) {
@@ -142,6 +139,10 @@ export class BundleService {
 
   public getUsers(getUsersRequest: GetUsersRequest) {
     return this.getUsersHandler.handle(getUsersRequest);
+  }
+
+  public getErrorReports(getErrorReportsRequest: GetErrorReportsRequest) {
+    return this.getErrorReportsHandler.handle(getErrorReportsRequest);
   }
 
   public setUserTarget(setUserTargetRequest: SetUserTargetRequest) {
