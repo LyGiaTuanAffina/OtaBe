@@ -1,4 +1,6 @@
-import { IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsId } from '../../../../common/decorators/is-id.decorator';
+import { Platform } from '../../../../common/enum/platform.enum';
 import { BaseGetRequest } from '../base/base-get-request.dto';
 
 export class GetBundlesRequest extends BaseGetRequest {
@@ -6,12 +8,36 @@ export class GetBundlesRequest extends BaseGetRequest {
   @IsOptional()
   private readonly version?: string;
 
-  constructor(version?: string, from?: string, quanity?: string) {
+  @IsId()
+  @IsOptional()
+  private readonly nativeVersionId?: string;
+
+  @IsEnum(Platform)
+  @IsOptional()
+  private readonly platform?: Platform;
+
+  constructor(
+    version?: string,
+    from?: string,
+    quanity?: string,
+    nativeVersionId?: string,
+    platform?: Platform,
+  ) {
     super(from, quanity);
     this.version = version;
+    this.nativeVersionId = nativeVersionId;
+    this.platform = platform;
   }
 
   public getVersion() {
     return this.version;
+  }
+
+  public getNativeVersionId() {
+    return this.nativeVersionId;
+  }
+
+  public getPlatform() {
+    return this.platform;
   }
 }

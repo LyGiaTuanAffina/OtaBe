@@ -1,9 +1,10 @@
-import { IsEnum, IsString } from 'class-validator';
+import { IsEnum, IsString, MaxLength } from 'class-validator';
 import { IsId } from '../../../../common/decorators/is-id.decorator';
 import { Platform } from '../../../../common/enum/platform.enum';
 
 export class AppLoginRequest {
   @IsString()
+  @MaxLength(50)
   private readonly deviceId: string;
 
   @IsId()

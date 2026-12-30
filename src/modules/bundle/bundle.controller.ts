@@ -24,6 +24,7 @@ import { SetUserTargetRequest } from './dto/bundle/set-user-target-request.dto';
 import { CreateNativeVersionRequest } from './dto/native-version/create-native-version-request.dto';
 import { GetNativeVersionsRequest } from './dto/native-version/get-native-versions-request.dto';
 import { GetBundlesRequest } from './dto/bundle/get-bundles-request.dto';
+import { GetUsersRequest } from './dto/user/get-users-request.dto';
 
 @Controller()
 export class BundleController {
@@ -130,6 +131,12 @@ export class BundleController {
   @Post('/bundle/rollback')
   public createRollback(@Body() createRollbackRequest: CreateRollbackRequest) {
     return this.bundleService.createRollback(createRollbackRequest);
+  }
+
+  @UseGuards(AdminAuthGuard)
+  @Get('/bundle/user')
+  public getUsers(@Query() getUsersRequest: GetUsersRequest) {
+    return this.bundleService.getUsers(getUsersRequest);
   }
 
   @UseGuards(AdminAuthGuard)

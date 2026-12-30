@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { exec, execSync } from 'child_process';
 import fs from 'fs/promises';
 import { promisify } from 'util';
@@ -6,10 +6,20 @@ import { Platform } from '../../../common/enum/platform.enum';
 import { BundleStatusManager } from '../bundle-status-manager';
 
 @Injectable()
-export class BundleLocalSourceService {
+export class BundleLocalSourceService implements OnModuleInit {
   private readonly logger = new Logger(BundleLocalSourceService.name);
 
   constructor(private readonly bundleStatusManager: BundleStatusManager) {}
+
+  // Tạo sẵn thư mục chứa bundle khi khởi động, thiếu thì react-native và hermes
+  // không ghi được file
+  public async onModuleInit() {
+    for (const platform of Object.values(Platform)) {
+      await fs.mkdir(`mobile/bundle/js/${platform}`, { recursive: true });
+      await fs.mkdir(`mobile/bundle/hbc/${platform}`, { recursive: true });
+    }
+    this.logger.log('Bundle folders are ready');
+  }
 
   private readonly execAsync = promisify(exec);
 

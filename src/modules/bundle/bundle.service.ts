@@ -31,6 +31,8 @@ import { GetNativeVersionsHandler } from './handlers/get-native-versions.handler
 import { GetBundlesHandler } from './handlers/get-bundles.handler';
 import { ClearUserTargetHandler } from './handlers/clear-user-target.handler';
 import { SetUserTargetHandler } from './handlers/set-user-target.handler';
+import { GetUsersHandler } from './handlers/get-users.handler';
+import { GetUsersRequest } from './dto/user/get-users-request.dto';
 
 // Mỗi hàm chỉ gọi sang handler tương ứng trong thư mục handlers
 @Injectable()
@@ -54,6 +56,7 @@ export class BundleService {
     private readonly getBundlesHandler: GetBundlesHandler,
     private readonly clearUserTargetHandler: ClearUserTargetHandler,
     private readonly setUserTargetHandler: SetUserTargetHandler,
+    private readonly getUsersHandler: GetUsersHandler,
   ) {}
 
   public cloneAndInstallPackage(
@@ -135,6 +138,10 @@ export class BundleService {
 
   public getBundles(getBundlesRequest: GetBundlesRequest) {
     return this.getBundlesHandler.handle(getBundlesRequest);
+  }
+
+  public getUsers(getUsersRequest: GetUsersRequest) {
+    return this.getUsersHandler.handle(getUsersRequest);
   }
 
   public setUserTarget(setUserTargetRequest: SetUserTargetRequest) {

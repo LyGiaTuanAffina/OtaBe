@@ -49,12 +49,13 @@ export class BundleStatusManager {
   }
 
   public addBundleEvent(bundleEvent: BundleEvent) {
-    let bundleEvents = this.bundleEventMap[bundleEvent.getStatus()];
-    if (!bundleEvents) {
-      bundleEvents = [];
-      this.bundleEventMap[bundleEvent.getStatus()] = bundleEvents;
-    }
+    const status = bundleEvent.getStatus();
+    const bundleEvents = this.bundleEventMap[status] ?? [];
     bundleEvents.push(bundleEvent);
+    // Xóa rồi thêm lại để trạng thái mới nhất luôn nằm cuối, portal dựa vào thứ
+    // tự này để biết trạng thái hiện tại
+    delete this.bundleEventMap[status];
+    this.bundleEventMap[status] = bundleEvents;
   }
 
   private clearBundleEvents() {
@@ -105,6 +106,7 @@ export class BundleStatusManager {
     this.resetStatusMap.set(Status.INSTALL_SUCCESS, Status.AVAILABLE);
     this.resetStatusMap.set(Status.BUNDLE_SUCCESS, Status.AVAILABLE);
     this.resetStatusMap.set(Status.BUNDLE_UPLOAD_SUCCESS, Status.AVAILABLE);
+    this.resetStatusMap.set(Status.BUNDLE_UPLOAD_FAIL, Status.AVAILABLE);
 
     this.rollbackStatusMap.set(Status.VALIDATE_DATA_FAIL, Status.AVAILABLE);
     this.rollbackStatusMap.set(Status.CLONE_FAIL, Status.AVAILABLE);
@@ -143,6 +145,10 @@ export class BundleStatusManager {
     const rollbackStatus = this.rollbackStatusMap.get(this.status);
     if (!rollbackStatus) {
       throw new AppException('Cannot rollback', 2, 400);
+    }
+    // Về từ đầu thì bỏ log cũ, tránh lẫn với lần build sau
+    if (rollbackStatus === Status.AVAILABLE) {
+      this.clearBundleEvents();
     }
     this.status = rollbackStatus;
   }

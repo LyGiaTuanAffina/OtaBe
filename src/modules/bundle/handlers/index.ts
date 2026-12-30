@@ -16,6 +16,7 @@ import { GetNativeVersionsHandler } from './get-native-versions.handler';
 import { GetBundlesHandler } from './get-bundles.handler';
 import { ClearUserTargetHandler } from './clear-user-target.handler';
 import { SetUserTargetHandler } from './set-user-target.handler';
+import { GetUsersHandler } from './get-users.handler';
 
 export const BUNDLE_HANDLERS = [
   CloneAndInstallPackageHandler,
@@ -36,4 +37,5 @@ export const BUNDLE_HANDLERS = [
   GetBundlesHandler,
   ClearUserTargetHandler,
   SetUserTargetHandler,
+  GetUsersHandler,
 ];
